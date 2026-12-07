@@ -99,6 +99,8 @@
 
   <!-- Low HP Vignette -->
   <div id="lowHpVignette" class="hidden fixed inset-0 z-10 pointer-events-none" style="background: radial-gradient(circle, transparent 45%, rgba(185,28,28,0.55) 100%);"></div>
+  <!-- Other Tai Blackout Overlay -->
+  <div id="blackoutOverlay" class="hidden fixed inset-0 z-20 pointer-events-none bg-black transition-opacity duration-300" style="opacity:0;"></div>
 
   <!-- Top HUD -->
   <div id="hudTop" class="hidden fixed top-0 left-0 right-0 z-20 pointer-events-none p-2 sm:p-3 flex flex-col gap-1.5">
@@ -268,7 +270,10 @@
     </div>
 
     <div class="w-full max-w-md mx-auto flex flex-col gap-2 pb-2">
-      <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 text-center">3. Difficulty</div>
+      <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 text-center">3. Game Mode</div>
+      <div id="modeRow" class="flex flex-wrap gap-1.5 justify-center"></div>
+      <div id="modeDesc" class="text-[11px] text-center text-stone-300/85 min-h-[16px]"></div>
+      <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 text-center">4. Difficulty</div>
       <div id="diffRow" class="flex gap-2 justify-center"></div>
       <button id="btnContinue" class="hidden btn-touch w-full py-3 rounded-2xl bg-emerald-600 text-white font-black text-sm">CONTINUE SAVED GAME</button>
       <button id="btnStartGame" class="btn-touch w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-black font-black text-base tracking-wide shadow-xl shadow-amber-900/30">
@@ -1155,6 +1160,72 @@
     });
     scene.add(introCabinGroup);
 
+    if (state.pitTraps) {
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 1 });
+      const stakeMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      state.pitTraps.forEach(pt => {
+        const pg = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(8, 13, 14), rimMat);
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.25; pg.add(ring);
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(8.5, 12), new THREE.MeshBasicMaterial({ color: 0x050709 }));
+        hole.rotation.x = -Math.PI / 2; hole.position.y = 0.2; pg.add(hole);
+        for (let k = 0; k < 4; k++) {
+          const st = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6, 5), stakeMat);
+          const a = (k / 4) * Math.PI * 2;
+          st.position.set(Math.cos(a) * 4, 2.5, Math.sin(a) * 4);
+          pg.add(st);
+        }
+        pg.position.set(wx(pt.x), 0, wz(pt.y));
+        pt.mesh = pg; scene.add(pg);
+      });
+    }
+    if (state.planeParts) {
+      const partMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7, roughness: 0.35 });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      state.planeParts.forEach(pp => {
+        if (pp.found) return;
+        const pg = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(10, 7, 10), partMat);
+        box.position.y = 4; pg.add(box);
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(8, 0.9, 6, 16), ringMat);
+        halo.position.y = 16; pg.add(halo);
+        pg.position.set(wx(pp.x), 0, wz(pp.y));
+        pp.mesh = pg; scene.add(pg);
+      });
+    }
+    if (state.modeHunters) {
+      state.modeHunters.forEach(h => {
+        if (h.dead) return;
+        h.mesh = build3DSurvivor(h, true);
+        h.mesh.position.set(wx(h.x), 0, wz(h.y));
+        scene.add(h.mesh);
+      });
+    }
+    if (state.noEyesNPC) {
+      const ne = new THREE.Group();
+      const suit = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 26, 8), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
+      suit.position.y = 13; ne.add(suit);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(4.5, 12, 10), new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.7 }));
+      head.position.y = 30; ne.add(head);
+      const sockMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+      [-1.5, 1.5].forEach(ex => { const s = new THREE.Mesh(new THREE.CircleGeometry(0.95, 8), sockMat); s.position.set(ex, 30.4, 4.35); ne.add(s); });
+      ne.position.set(wx(state.noEyesNPC.x), 0, wz(state.noEyesNPC.y));
+      ne.visible = state.noEyesNPC.banishTimer <= 0;
+      state.noEyesNPC.mesh = ne; scene.add(ne);
+    }
+    if (state.phantoms) {
+      state.phantoms.forEach(ph => {
+        const pm = build3DAnimal('wolf', false);
+        pm.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; if (o.material.emissive) o.material.emissive.setHex(0x9333ea); } });
+        pm.position.set(wx(ph.x), 0, wz(ph.y));
+        ph.mesh = pm; scene.add(pm);
+      });
+    }
+    state.animals.forEach(a => {
+      if (a.whiteStag && a.mesh) {
+        a.mesh.traverse(o => { if (o.isMesh && o.material) { o.material = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.4 }); } });
+      }
+    });
     updateHeldWeapon3D();
   }
 
@@ -1280,9 +1351,54 @@
       animals.push({ id: 'wolf_' + i, kind: 'wolf', x: clamp(cx + Math.cos(ang) * r, 100, WORLD_SIZE - 100), y: clamp(cy + Math.sin(ang) * r, 100, WORLD_SIZE - 100), vx: 0, vy: 0, angle: 0, walkPhase: rand(0, 6), hp: 70, maxHp: 70, state: 'prowl', timer: rand(0.5, 3), atkCd: 0 });
     }
 
+    const mode = (charObj.id === 'antler_queen') ? 'survival' : (gameModeId || 'survival');
+    if (mode === 'winter') { bushes.length = 0; herbs.length = 0; }
+
+    let pitTraps = null, modeHunters = null, noEyesNPC = null, planeParts = null, phantoms = null;
+    if (mode === 'doomcoming') {
+      const pt = clearSpot(260, WORLD_SIZE - 260, 260, WORLD_SIZE - 260, 30);
+      animals.push({ id: 'white_stag', kind: 'deer', stag: true, whiteStag: true, x: pt.x, y: pt.y, vx: 0, vy: 0, angle: 0, walkPhase: 0, hp: 95, maxHp: 95, state: 'wander', timer: 2 });
+      phantoms = [];
+    }
+    if (mode === 'pitgirl') {
+      pitTraps = [];
+      for (let i = 0; i < 14; i++) {
+        const pt = clearSpot(200, WORLD_SIZE - 200, 200, WORLD_SIZE - 200, 32);
+        pitTraps.push({ id: 'pit_' + i, x: pt.x, y: pt.y, triggered: false });
+      }
+      const pool = CHARACTERS.filter(c => c.id !== charObj.id && !c.antlerQueen);
+      modeHunters = [];
+      for (let i = 0; i < 4; i++) {
+        const c = pool[i % pool.length];
+        const ang = (i / 4) * Math.PI * 2 + 0.4, r = 340;
+        modeHunters.push({ ...c, id: 'm_hunter_' + i, x: clamp(cx + Math.cos(ang) * r, 140, WORLD_SIZE - 140), y: clamp(cy + Math.sin(ang) * r, 140, WORLD_SIZE - 140), angle: 0, walkPhase: 0, hp: 90, maxHp: 90, atkCd: 0, dead: false });
+      }
+    }
+    if (mode === 'darktai') {
+      noEyesNPC = { x: clamp(cx + 260, 140, WORLD_SIZE - 140), y: clamp(cy - 240, 140, WORLD_SIZE - 140), angle: 0, walkPhase: 0, hp: 100, maxHp: 100, atkCd: 0, banishTimer: 0 };
+    }
+    if (mode === 'transponder') {
+      const partNames = ['Battery', 'Antenna', 'Wiring', 'Beacon'];
+      planeParts = partNames.map((name, i) => {
+        const ang = (i / 4) * Math.PI * 2 + 0.6, r = rand(460, 820);
+        let px = clamp(cx + Math.cos(ang) * r, 150, WORLD_SIZE - 150);
+        let py = clamp(cy + Math.sin(ang) * r, 150, WORLD_SIZE - 150);
+        for (let k = 0; k < 25; k++) {
+          if (isSpotClear(px, py, 28)) break;
+          px = rand(180, WORLD_SIZE - 180); py = rand(180, WORLD_SIZE - 180);
+        }
+        return { id: 'part_' + i, name, x: px, y: py, found: false };
+      });
+    }
+
     return {
-      running: true, paused: false, gameOver: false, firstPerson: true,
-      day: 1, timeOfDay: 0.25, kills: 0, symbolsFound: 0, torchOn: false,
+      mode, running: true, paused: false, gameOver: false, firstPerson: true,
+      day: 1, timeOfDay: mode === 'doomcoming' ? 0.72 : mode === 'pitgirl' ? 0.92 : mode === 'darktai' ? 0.02 : 0.25,
+      kills: 0, symbolsFound: 0, torchOn: mode === 'pitgirl',
+      modeTimer: mode === 'pitgirl' ? 90 : 0,
+      phantomTimer: 10, blackoutCooldown: 32, blackoutTimer: 0,
+      partsFound: 0, transponderActive: false, transponderHoldout: 45, waveTimer: 6,
+      pitTraps, modeHunters, noEyesNPC, planeParts, phantoms,
       toastTimer: 0, swingAnim: 0, attackCd: 0, forageTimer: 0, huntCooldown: 25, hunt: null, eerieTimer: 12, hbTimer: 0,
       introCutscene: { timer: 0, dur: 4.5 }, rescueCutscene: null,
       char: charObj, antlerQueenNPC,
@@ -1433,6 +1549,13 @@
       huntBanner.classList.remove('hidden');
       const sec = Math.ceil(state.hunt.timer);
       document.getElementById('huntBannerText').textContent = state.hunt.mode === 'hunted' ? `QUEEN OF HEARTS: ESCAPE OR FIGHT (${sec}s)` : `HUNT ${state.hunt.prey.name.toUpperCase()} (${sec}s)`;
+    } else if (state.mode === 'pitgirl' && !state.rescueCutscene) {
+      huntBanner.classList.remove('hidden');
+      const leftH = (state.modeHunters || []).filter(h => !h.dead).length;
+      document.getElementById('huntBannerText').textContent = `PIT GIRL RITUAL: SURVIVE ${Math.max(0, Math.ceil(state.modeTimer))}s • ${leftH} HUNTERS`;
+    } else if (state.mode === 'transponder' && state.transponderActive && !state.rescueCutscene) {
+      huntBanner.classList.remove('hidden');
+      document.getElementById('huntBannerText').textContent = `📻 HOLD PLANE WRECK: ${Math.max(0, Math.ceil(state.transponderHoldout))}s`;
     } else {
       huntBanner.classList.add('hidden');
     }
@@ -1446,6 +1569,45 @@
         const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
         rp.textContent = 'Nearest: ' + nm.name + ' ' + arrow + ' ' + Math.round(nd) + 'm • ' + alive + ' left';
       }
+      return;
+    }
+    if (state.mode === 'transponder') {
+      if (state.transponderActive) {
+        const plane = state.structures.find(s => s.type === 'plane');
+        const dp = plane ? Math.round(dist(p, plane)) : 0;
+        rp.textContent = `📻 Defend Plane Wreck (${dp}m) • ${Math.max(0, Math.ceil(state.transponderHoldout))}s`;
+      } else if (state.partsFound >= 4) {
+        const plane = state.structures.find(s => s.type === 'plane');
+        if (plane) {
+          const ang = Math.atan2(plane.y - p.y, plane.x - p.x);
+          const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+          rp.textContent = `📻 All 4 Parts! Plane Wreck ${arrow} ${Math.round(dist(p, plane))}m`;
+        }
+      } else {
+        let np = null, nd = Infinity;
+        (state.planeParts || []).forEach(pp => { if (!pp.found) { const d = dist(p, pp); if (d < nd) { nd = d; np = pp; } } });
+        if (np) {
+          const ang = Math.atan2(np.y - p.y, np.x - p.x);
+          const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+          rp.textContent = `📻 ${np.name} (${state.partsFound}/4) ${arrow} ${Math.round(nd)}m`;
+        }
+      }
+      return;
+    }
+    if (state.mode === 'doomcoming') {
+      const rec = state.squad.filter(s => s.recruited).length;
+      const stag = state.animals.find(a => a.whiteStag);
+      if (stag) {
+        const ang = Math.atan2(stag.y - p.y, stag.x - p.x);
+        const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+        rp.textContent = `🍄 Squad ${rec}/3 • White Stag ${arrow} ${Math.round(dist(p, stag))}m`;
+      } else {
+        rp.textContent = `🍄 Squad ${rec}/3 • Survive until Dawn`;
+      }
+      return;
+    }
+    if (state.mode === 'winter') {
+      rp.textContent = `❄️ Blizzard Day ${state.day}/4 • Keep Warm & Hunt`;
       return;
     }
     if (state.hunt && state.hunt.mode === 'hunter' && state.hunt.prey) {
@@ -1668,6 +1830,40 @@
         if (!m.dead && dist(p, m) <= w.range + 24) { m.hp -= dmg; hitSomething = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
       }
     }
+    if (!hitSomething && state.phantoms) {
+      for (let i = state.phantoms.length - 1; i >= 0; i--) {
+        const ph = state.phantoms[i];
+        if (dist(p, ph) <= w.range + 24) {
+          if (ph.mesh) scene.remove(ph.mesh);
+          state.phantoms.splice(i, 1); hitSomething = true; sfx.eerieWhisper();
+          p.sanity = Math.min(p.maxSanity, p.sanity + 5);
+          showToast('Hallucination shattered (+5 Sanity)'); break;
+        }
+      }
+    }
+    if (!hitSomething && state.modeHunters) {
+      for (const h of state.modeHunters) {
+        if (!h.dead && dist(p, h) <= w.range + 24) {
+          h.hp -= dmg; hitSomething = true; sfx.hit();
+          if (h.hp <= 0) {
+            h.dead = true; state.kills++;
+            if (h.mesh) scene.remove(h.mesh);
+            const left = state.modeHunters.filter(x => !x.dead).length;
+            if (left <= 0) { endGame(true, 'You defeated all 4 masked hunters in the Pit Girl woods!'); return; }
+            showToast(`Masked Hunter down! ${left} remaining.`);
+          }
+          break;
+        }
+      }
+    }
+    if (!hitSomething && state.noEyesNPC && state.noEyesNPC.banishTimer <= 0 && dist(p, state.noEyesNPC) <= w.range + 26) {
+      const ne = state.noEyesNPC; ne.hp -= dmg; hitSomething = true; sfx.hit();
+      if (ne.hp <= 0) {
+        ne.banishTimer = 14; ne.hp = ne.maxHp;
+        if (ne.mesh) ne.mesh.visible = false;
+        sfx.eerieWhisper(); showToast('The Man With No Eyes retreats into the fog!', 2.8);
+      }
+    }
     if (!hitSomething && state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 3 && dist(p, state.antlerQueenNPC) <= w.range + 24) {
       const aq = state.antlerQueenNPC; aq.hp -= dmg; hitSomething = true; sfx.hit();
       if (aq.hp <= 0) { aq.banishTimer = 14; aq.visible = false; aq.hp = aq.maxHp; showToast('Antler Queen banished temporarily!', 2.6); }
@@ -1683,7 +1879,9 @@
             const meatGain = Math.max(1, Math.round((a.kind === 'deer' ? 2 : 1) * state.char.huntBonus));
             state.inv.meat += meatGain; if (a.kind === 'wolf') state.kills++;
             if (a.mesh) state.fallingAnims.push({ mesh: a.mesh, kind: 'animal', t: 0, dur: 0.75 });
+            const wasWhiteStag = !!a.whiteStag;
             state.animals.splice(i, 1); showToast(`+${meatGain} Meat`);
+            if (wasWhiteStag && state.mode === 'doomcoming') { endGame(true, 'You brought down the glowing White Stag under the Doomcoming moon!'); return; }
           }
           break;
         }
@@ -1735,8 +1933,27 @@
       showToast('The Antler Queen whispers... "We hear you."', 3); updateHUD(); return;
     }
 
+    if (state.mode === 'transponder' && state.planeParts) {
+      for (const pp of state.planeParts) {
+        if (!pp.found && dist(p, pp) < 62) {
+          pp.found = true; state.partsFound++;
+          if (pp.mesh) scene.remove(pp.mesh);
+          sfx.symbol();
+          showToast(`📻 Found ${pp.name} (${state.partsFound}/4)!`, 3);
+          if (state.partsFound >= 4) showToast('📻 All 4 parts found! Return to the Plane Wreck and Gather!', 3.6);
+          updateHUD(); return;
+        }
+      }
+    }
+
     for (const m of state.squad) {
-      if (!m.recruited && state.char.id !== 'antler_queen' && dist(p, m) < 65) { m.recruited = true; sfx.symbol(); showToast(`${m.name} joined your camp!`); updateHUD(); return; }
+      if (!m.recruited && state.char.id !== 'antler_queen' && dist(p, m) < 65) {
+        m.recruited = true; sfx.symbol(); showToast(`${m.name} joined your camp!`);
+        if (state.mode === 'doomcoming' && state.squad.filter(s => s.recruited).length >= 3) {
+          endGame(true, 'You rallied 3 squadmates through the Doomcoming shroom night!'); return;
+        }
+        updateHUD(); return;
+      }
     }
 
     for (const sym of state.symbols) {
@@ -1753,7 +1970,14 @@
 
     for (const s of state.structures) {
       if (dist(p, s) < s.radius + 38) {
-        if (s.type === 'plane' && !s.looted) { s.looted = true; state.inv.bandages += 2; state.inv.cookedMeat += 2; state.inv.wood += 3; sfx.pickup(); showToast('Scavenged luggage: +2 Bandages, +2 Meat, +3 Wood!'); updateHUD(); return; }
+        if (s.type === 'plane') {
+          if (state.mode === 'transponder' && state.partsFound >= 4 && !state.transponderActive) {
+            state.transponderActive = true; state.transponderHoldout = 45; state.waveTimer = 2;
+            sfx.huntHorn(); showToast('📻 TRANSPONDER ACTIVE! Hold the Plane Wreck for 45s!', 4);
+            updateHUD(); return;
+          }
+          if (!s.looted) { s.looted = true; state.inv.bandages += 2; state.inv.cookedMeat += 2; state.inv.wood += 3; sfx.pickup(); showToast('Scavenged luggage: +2 Bandages, +2 Meat, +3 Wood!'); updateHUD(); return; }
+        }
         if (s.type === 'effigy' && !state.hunt) { startHunt(); return; }
         if (s.type === 'campfire') {
           if (state.inv.wood > 0 && s.fuel < 95) { state.inv.wood--; s.fuel = 100; sfx.craft(); showToast('Stoked Campfire (+Fuel)'); updateHUD(); return; }
@@ -1796,63 +2020,15 @@
     document.getElementById('mobileControls').classList.remove('hidden');
     document.getElementById('radarPill').classList.remove('hidden');
     updateHUD();
-    showToast(state.char.id === 'antler_queen' ? 'HUNT the survivors before they find all 10 Symbols!' : 'Survive as ' + state.char.fullName + '! Drag screen to look in 3D.', 3.5);
+    const modeIntro = state.mode === 'doomcoming' ? '🍄 Doomcoming! Rally 3 squadmates or hunt the White Stag before dawn!'
+      : state.mode === 'pitgirl' ? '🃏 Pit Girl Ritual! Lure 4 hunters into spike pits or survive 90s!'
+      : state.mode === 'winter' ? '❄️ Dead of Winter! Endure 4 blizzard days with scarce food!'
+      : state.mode === 'darktai' ? '👁️ Other Tai! Survive to Day 3 or find 3 Symbols without succumbing!'
+      : state.mode === 'transponder' ? '📻 Collect 4 Plane Parts and repair the Transponder at the Plane Wreck!'
+      : (state.char.id === 'antler_queen' ? 'HUNT the survivors before they find all 10 Symbols!' : 'Survive as ' + state.char.fullName + '! Drag screen to look in 3D.');
+    showToast(modeIntro, 4);
   }
 
-  const ISL_X = 6000, ISL_Z = 6000; // the ending island is far outside the forest map
-  let endIslandGroup = null;
-  function ensureEndIsland() {
-    if (endIslandGroup && endIslandGroup.parent) return endIslandGroup;
-    const A = sharedAssets();
-    const g = new THREE.Group(); g.position.set(ISL_X, 0, ISL_Z);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({ color: 0x1b6a80, roughness: 0.35, metalness: 0.25 }));
-    sea.rotation.x = -Math.PI / 2; sea.position.y = -3; g.add(sea);
-    const sand = new THREE.Mesh(new THREE.CylinderGeometry(215, 235, 8, 40), new THREE.MeshStandardMaterial({ color: 0xd9c38f, roughness: 1 }));
-    sand.position.y = -4; sand.receiveShadow = true; g.add(sand);
-    const grass = new THREE.Mesh(new THREE.CylinderGeometry(165, 178, 8.4, 40), new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 1 }));
-    grass.position.y = -3.8; grass.receiveShadow = true; g.add(grass);
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9 + 0.3, r = 150 + (i % 3) * 8;
-      const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(10 + (i % 3) * 4, 0), A.rockMat);
-      rk.position.set(Math.cos(a) * r, 5, Math.sin(a) * r); g.add(rk);
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = i * 0.8 + 1.1, r = 125 + (i % 4) * 8;
-      const b = new THREE.Mesh(A.bushGeo, A.bushMat);
-      b.position.set(Math.cos(a) * r, 7, Math.sin(a) * r); g.add(b);
-    }
-    const figs = [];
-    const crew = [state.char].concat(state.squad.filter(m => m.recruited && !m.dead));
-    crew.forEach((c, i) => {
-      const mesh = build3DSurvivor(c);
-      const fx = i === 0 ? -10 : -10 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 26;
-      const fz = 40 + (i % 2) * 10;
-      mesh.position.set(fx, 0, fz);
-      mesh.rotation.y = -Math.atan2(-70 - fz, 35 - fx) + Math.PI / 2;
-      g.add(mesh); figs.push({ mesh: mesh });
-    });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 2.5, 6, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-    ring.rotation.x = Math.PI / 2; ring.position.set(0, 2, -10); g.add(ring);
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 18, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-    flame.position.set(0, 9, -10); g.add(flame);
-    const fl = new THREE.PointLight(0xf97316, 1.4, 220); fl.position.set(0, 16, -10); g.add(fl);
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(45, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfde68a, fog: false }));
-    sun.position.set(-500, 300, -1500); g.add(sun);
-    g.userData.flame = flame; g.userData.figs = figs;
-    scene.add(g); endIslandGroup = g; return g;
-  }
-  function updateEndIsland(dt, t) {
-    const g = ensureEndIsland();
-    if (scene.background && scene.background.set) scene.background.set(0x8ec5e6);
-    scene.fog.color.set(0x8ec5e6); scene.fog.density = 0.0007;
-    sunLight.position.set(ISL_X - 300, 420, ISL_Z - 200); sunLight.target.position.set(ISL_X, 0, ISL_Z);
-    sunLight.intensity = 1.1; hemiLight.intensity = 0.8; torchLight.intensity = 0;
-    if (heldGroup) heldGroup.visible = false;
-    sfx.setRain(0);
-    const tm = state.rescueCutscene ? state.rescueCutscene.timer : 0;
-    g.userData.figs.forEach((f, i) => { f.mesh.position.y = Math.abs(Math.sin(tm * 5 + i * 1.3)) * 2.2; });
-    g.userData.flame.scale.y = 0.8 + Math.sin(tm * 14) * 0.25;
-  }
   function triggerRescueCutscene(msg) {
     if (state.char.id === 'antler_queen') { if (!state.gameOver) endGame(true, 'Winter fell over the Rockies and the survivors never found all ten Symbols. The wilderness is yours.'); return; }
     if (state.rescueCutscene) return;
@@ -1861,7 +2037,7 @@
       if (state.hunt.prey && state.hunt.prey.mesh) scene.remove(state.hunt.prey.mesh);
     }
     state.hunt = null;
-    state.rescueCutscene = { timer: 0, dur: 9, msg };
+    state.rescueCutscene = { timer: 0, dur: 6.2, msg };
     document.getElementById('hudTop').classList.add('hidden');
     document.getElementById('mobileControls').classList.add('hidden');
     document.getElementById('radarPill').classList.add('hidden');
@@ -1900,14 +2076,20 @@
   }
   function updateWeather(dt) {
     const s = state, p = s.player;
-    if (s.rainTimer === undefined) { s.rainTimer = rand(40, 90); s.rainOn = false; s.rainLevel = 0; }
-    s.rainTimer -= dt;
-    if (s.rainTimer <= 0) {
-      s.rainOn = !s.rainOn; s.rainTimer = s.rainOn ? rand(30, 55) : rand(70, 130);
-      showToast(s.rainOn ? '🌧 Rain begins. You will lose warmth faster.' : 'The rain stops.', 3);
+    const isSnow = s.mode === 'winter' || s.mode === 'pitgirl';
+    if (isSnow) {
+      s.rainLevel = 1;
+      sfx.setRain(0);
+    } else {
+      if (s.rainTimer === undefined) { s.rainTimer = rand(40, 90); s.rainOn = false; s.rainLevel = 0; }
+      s.rainTimer -= dt;
+      if (s.rainTimer <= 0) {
+        s.rainOn = !s.rainOn; s.rainTimer = s.rainOn ? rand(30, 55) : rand(70, 130);
+        showToast(s.rainOn ? '🌧 Rain begins. You will lose warmth faster.' : 'The rain stops.', 3);
+      }
+      s.rainLevel += ((s.rainOn ? 1 : 0) - s.rainLevel) * Math.min(1, dt * 0.6);
+      sfx.setRain(s.rainLevel);
     }
-    s.rainLevel += ((s.rainOn ? 1 : 0) - s.rainLevel) * Math.min(1, dt * 0.6);
-    sfx.setRain(s.rainLevel);
     if (!rain || !rain.parent) {
       const n = 700, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i * 3] = rand(-160, 160); pos[i * 3 + 1] = rand(0, 160); pos[i * 3 + 2] = rand(-160, 160); }
@@ -1915,12 +2097,19 @@
       rain = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xaecbe0, size: 1.6, transparent: true, opacity: 0.6, depthWrite: false }));
       rain.frustumCulled = false; scene.add(rain);
     }
+    rain.material.color.setHex(isSnow ? 0xf8fafc : 0xaecbe0);
+    rain.material.size = isSnow ? 2.5 : 1.6;
     rain.visible = s.rainLevel > 0.03;
     if (!rain.visible) return;
-    rain.material.opacity = 0.6 * s.rainLevel;
+    rain.material.opacity = (isSnow ? 0.8 : 0.6) * s.rainLevel;
     rain.position.set(wx(p.x), 0, wz(p.y));
     const a = rain.geometry.attributes.position, d = a.array;
-    for (let i = 0; i < d.length; i += 3) { d[i + 1] -= 150 * dt; if (d[i + 1] < 0) d[i + 1] += 160; }
+    const fallSpd = isSnow ? 48 : 150;
+    for (let i = 0; i < d.length; i += 3) {
+      d[i + 1] -= fallSpd * dt;
+      if (isSnow) d[i] += Math.sin(performance.now() * 0.002 + i) * 10 * dt;
+      if (d[i + 1] < 0) d[i + 1] += 160;
+    }
     a.needsUpdate = true;
   }
   let cullT = 0;
@@ -1956,15 +2145,13 @@
     if (state.rescueCutscene) {
       state.rescueCutscene.timer += dt;
       const rc = state.rescueCutscene, t = clamp(rc.timer / rc.dur, 0, 1);
-      const px = ISL_X, pz = ISL_Z; updateEndIsland(dt, t);
+      const px = wx(state.player.x), pz = wz(state.player.y);
       if (chopperGroup) {
-        { const ct = Math.min(1, t * 1.15), e = 1 - (1 - ct) * (1 - ct);
-        chopperGroup.position.set(px + 260 * (1 - e) + 35 * e, 230 * (1 - e) + 2 * e, pz - 330 * (1 - e) - 70 * e);
-        chopperGroup.rotation.y = Math.atan2(-225, 260); }
+        chopperGroup.position.set(px + 60 * (1 - t), 190 - Math.min(1, t * 1.4) * 145, pz - 40);
         chopperGroup.userData.rotor.rotation.y += dt * 28; if (chopperGroup.userData.mixer) chopperGroup.userData.mixer.update(dt);
       }
-      { const ca = 0.35 + t * 1.0; camera.position.set(px + Math.sin(ca) * 150, 34 + t * 14, pz + Math.cos(ca) * 150); }
-      camera.lookAt(px + (chopperGroup ? (chopperGroup.position.x - px) * 0.35 : 0), 24 + (chopperGroup ? chopperGroup.position.y * 0.25 : 0), pz + (chopperGroup ? (chopperGroup.position.z - pz) * 0.35 : 0));
+      camera.position.set(px - 110, 48, pz + 110);
+      camera.lookAt(px + 20, 35, pz - 20);
       if (rc.timer >= rc.dur) {
         const msg = rc.msg; state.rescueCutscene = null;
         document.getElementById('rescueOverlay').classList.add('hidden');
@@ -1986,11 +2173,20 @@
       if (state.toastTimer <= 0) document.getElementById('hudToast').classList.add('hidden');
     }
 
-    state.timeOfDay += dt / DAY_LENGTH;
-    if (state.timeOfDay >= 1) {
-      state.timeOfDay -= 1; state.day++; showToast(`Day ${state.day} dawns...`);
-      state.bushes.forEach(b => { if (b.berries < 3 && Math.random() < 0.5) { b.berries++; if (b.mesh) b.mesh.scale.set(1, 1, 1); } });
-      if (state.day >= 8) { triggerRescueCutscene(`You survived 7+ days in the Canadian Rockies!`); return; }
+    if (state.mode === 'pitgirl') {
+      state.timeOfDay = 0.92;
+    } else {
+      state.timeOfDay += dt / DAY_LENGTH;
+      if (state.timeOfDay >= 1) {
+        state.timeOfDay -= 1; state.day++; showToast(`Day ${state.day} dawns...`);
+        state.bushes.forEach(b => { if (b.berries < 3 && Math.random() < 0.5) { b.berries++; if (b.mesh) b.mesh.scale.set(1, 1, 1); } });
+        if (state.mode === 'winter' && state.day >= 5) { triggerRescueCutscene('You endured 4 brutal days of the Rockies blizzard until rescue arrived!'); return; }
+        if (state.mode === 'darktai' && state.day >= 3) { triggerRescueCutscene('You survived until Day 3 and resisted Other Tai!'); return; }
+        if (state.mode === 'survival' && state.day >= 8) { triggerRescueCutscene('You survived 7+ days in the Canadian Rockies!'); return; }
+      }
+      if (state.mode === 'doomcoming' && state.day >= 2 && state.timeOfDay >= 0.25) {
+        endGame(true, 'Dawn broke over the Rockies — you survived the Doomcoming shroom night!'); return;
+      }
     }
     const isNight = computeNightAlpha(state.timeOfDay) > 0.3;
 
@@ -2039,7 +2235,7 @@
     });
 
     p.hunger = Math.max(0, p.hunger - dt * 0.4 * DF().drain);
-    const coldRate = (isNight ? 1.1 : 0.3) * DF().drain * (state.char.id === 'van' ? 0.7 : 1.0) * (1 + (state.rainLevel || 0) * 0.8);
+    const coldRate = (isNight ? 1.1 : 0.3) * DF().drain * (state.char.id === 'van' ? 0.7 : 1.0) * (1 + (state.rainLevel || 0) * 0.8) * (state.mode === 'winter' ? 2.0 : 1.0);
     if (nearWarmth) p.warmth = Math.min(100, p.warmth + dt * 14);
     else p.warmth = Math.max(0, p.warmth - dt * coldRate);
 
@@ -2121,6 +2317,139 @@
       }
     }
 
+    // --- MODE-SPECIFIC UPDATES ---
+    if (state.mode === 'pitgirl') {
+      state.modeTimer = Math.max(0, state.modeTimer - dt);
+      if (state.modeTimer <= 0) { endGame(true, 'You outlasted the Pit Girl ritual until the hunt ended!'); return; }
+      if (state.pitTraps) {
+        for (const pt of state.pitTraps) {
+          if (pt.triggered) continue;
+          if (dist(p, pt) < 18) {
+            pt.triggered = true; p.hp -= 28; sfx.hit();
+            if (pt.mesh) pt.mesh.scale.setScalar(1.25);
+            showToast('💀 Fell into a hidden spike pit! (-28 HP)', 2.8);
+          }
+        }
+      }
+      if (state.modeHunters) {
+        for (const h of state.modeHunters) {
+          if (h.dead) continue;
+          if (h.atkCd > 0) h.atkCd -= dt;
+          const ang = Math.atan2(p.y - h.y, p.x - h.x); h.angle = ang; h.walkPhase += dt * 10;
+          moveWithCollision(h, Math.cos(ang) * 116 * dt, Math.sin(ang) * 116 * dt);
+          if (h.mesh) {
+            h.mesh.position.set(wx(h.x), 0, wz(h.y)); h.mesh.rotation.y = -h.angle + Math.PI / 2;
+            if (h.mesh.userData.legL) h.mesh.userData.legL.rotation.x = Math.sin(h.walkPhase) * 0.5;
+            if (h.mesh.userData.legR) h.mesh.userData.legR.rotation.x = -Math.sin(h.walkPhase) * 0.5;
+          }
+          if (state.pitTraps) {
+            for (const pt of state.pitTraps) {
+              if (!pt.triggered && dist(h, pt) < 20) {
+                pt.triggered = true; h.dead = true; state.kills++;
+                if (h.mesh) scene.remove(h.mesh);
+                if (pt.mesh) pt.mesh.scale.setScalar(1.25);
+                sfx.wolf();
+                const left = state.modeHunters.filter(x => !x.dead).length;
+                if (left <= 0) { endGame(true, 'All 4 masked hunters fell into the spike pits!'); return; }
+                showToast(`🃏 Lured a hunter into a spike pit! ${left} left.`, 2.8);
+                break;
+              }
+            }
+          }
+          if (!h.dead && dist(p, h) < 28 && h.atkCd <= 0) { h.atkCd = 1.1; p.hp -= 14; sfx.hit(); showToast('-14 Masked Hunter!'); }
+        }
+      }
+    }
+
+    if (state.mode === 'doomcoming') {
+      state.phantomTimer -= dt;
+      if (state.phantomTimer <= 0 && (state.phantoms || []).length < 4) {
+        state.phantomTimer = rand(10, 16);
+        for (let k = 0; k < 2; k++) {
+          const ang = rand(0, Math.PI * 2), r = rand(110, 170);
+          const ph = { x: clamp(p.x + Math.cos(ang) * r, 130, WORLD_SIZE - 130), y: clamp(p.y + Math.sin(ang) * r, 130, WORLD_SIZE - 130), angle: 0, walkPhase: 0, life: 9 };
+          const pm = build3DAnimal('wolf', false);
+          pm.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; if (o.material.emissive) o.material.emissive.setHex(0x9333ea); } });
+          pm.position.set(wx(ph.x), 0, wz(ph.y)); scene.add(pm); ph.mesh = pm;
+          state.phantoms.push(ph);
+        }
+        sfx.eerieWhisper();
+      }
+      if (state.phantoms) {
+        for (let i = state.phantoms.length - 1; i >= 0; i--) {
+          const ph = state.phantoms[i];
+          ph.life -= dt;
+          const ang = Math.atan2(p.y - ph.y, p.x - ph.x); ph.angle = ang; ph.walkPhase += dt * 11;
+          ph.x += Math.cos(ang) * 115 * dt; ph.y += Math.sin(ang) * 115 * dt;
+          if (ph.mesh) { ph.mesh.position.set(wx(ph.x), 0, wz(ph.y)); ph.mesh.rotation.y = -ph.angle + Math.PI / 2; }
+          if (dist(p, ph) < 24) {
+            p.sanity = Math.max(0, p.sanity - 8); sfx.eerieWhisper(); showToast('🍄 Hallucination! (-8 Sanity)');
+            if (ph.mesh) scene.remove(ph.mesh); state.phantoms.splice(i, 1); continue;
+          }
+          if (ph.life <= 0) { if (ph.mesh) scene.remove(ph.mesh); state.phantoms.splice(i, 1); }
+        }
+      }
+    }
+
+    if (state.mode === 'darktai') {
+      state.blackoutCooldown -= dt * (p.sanity < 35 ? 1.8 : 1);
+      if (state.blackoutCooldown <= 0) {
+        state.blackoutCooldown = 34; state.blackoutTimer = 1.6;
+        state.torchOn = false; updateHeldWeapon3D();
+        p.x = rand(220, WORLD_SIZE - 220); p.y = rand(220, WORLD_SIZE - 220);
+        sfx.eerieWhisper();
+        showToast('👁️ Other Tai took over... You woke up lost in the dark.', 3.4);
+      }
+      const bo = document.getElementById('blackoutOverlay');
+      if (state.blackoutTimer > 0) {
+        state.blackoutTimer -= dt;
+        if (bo) { bo.classList.remove('hidden'); bo.style.opacity = '1'; }
+      } else if (bo) {
+        bo.style.opacity = '0'; bo.classList.add('hidden');
+      }
+      if (state.noEyesNPC) {
+        const ne = state.noEyesNPC;
+        if (ne.banishTimer > 0) {
+          ne.banishTimer -= dt;
+          if (ne.mesh) ne.mesh.visible = false;
+        } else {
+          if (ne.mesh) ne.mesh.visible = true;
+          if (ne.atkCd > 0) ne.atkCd -= dt;
+          const d = dist(p, ne);
+          ne.angle = Math.atan2(p.y - ne.y, p.x - ne.x);
+          moveWithCollision(ne, Math.cos(ne.angle) * 94 * dt, Math.sin(ne.angle) * 94 * dt);
+          if (ne.mesh) { ne.mesh.position.set(wx(ne.x), 0, wz(ne.y)); ne.mesh.rotation.y = -ne.angle + Math.PI / 2; }
+          if (d < 160) p.sanity = Math.max(0, p.sanity - dt * 3.2);
+          if (d < 26 && ne.atkCd <= 0) { ne.atkCd = 1.25; p.hp -= 16; sfx.hit(); showToast('-16 The Man With No Eyes!'); }
+        }
+      }
+    }
+
+    if (state.mode === 'transponder') {
+      if (state.planeParts) {
+        state.planeParts.forEach(pp => {
+          if (!pp.found && pp.mesh && pp.mesh.children[1]) pp.mesh.children[1].rotation.y += dt * 2.5;
+        });
+      }
+      if (state.transponderActive) {
+        state.transponderHoldout -= dt;
+        state.waveTimer -= dt;
+        if (state.waveTimer <= 0) {
+          state.waveTimer = 7.5;
+          const plane = state.structures.find(s => s.type === 'plane') || p;
+          const ang = rand(0, Math.PI * 2);
+          const wx0 = clamp(plane.x + Math.cos(ang) * 260, 140, WORLD_SIZE - 140);
+          const wy0 = clamp(plane.y + Math.sin(ang) * 260, 140, WORLD_SIZE - 140);
+          const w = { id: 'wave_wolf_' + Date.now() + Math.random(), kind: 'wolf', x: wx0, y: wy0, vx: 0, vy: 0, angle: 0, walkPhase: 0, hp: 60, maxHp: 60, state: 'charge', timer: 1, atkCd: 0 };
+          w.mesh = build3DAnimal('wolf', false); w.mesh.position.set(wx(w.x), 0, wz(w.y)); scene.add(w.mesh);
+          state.animals.push(w);
+        }
+        if (state.transponderHoldout <= 0) {
+          triggerRescueCutscene('Your repaired transponder guided the rescue helicopter straight to the Plane Wreck!'); return;
+        }
+      }
+    }
+
     for (let i = state.fallingAnims.length - 1; i >= 0; i--) {
       const f = state.fallingAnims[i];
       f.t += dt;
@@ -2170,6 +2499,29 @@
           if (!m.dead && dist(pr, m) < 22) { m.hp -= pr.dmg; hit = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
         }
       }
+      if (!hit && state.phantoms) {
+        for (let k = state.phantoms.length - 1; k >= 0; k--) {
+          const ph = state.phantoms[k];
+          if (dist(pr, ph) < 24) { if (ph.mesh) scene.remove(ph.mesh); state.phantoms.splice(k, 1); hit = true; sfx.eerieWhisper(); break; }
+        }
+      }
+      if (!hit && state.modeHunters) {
+        for (const h of state.modeHunters) {
+          if (!h.dead && dist(pr, h) < 24) {
+            h.hp -= pr.dmg; hit = true; sfx.hit();
+            if (h.hp <= 0) {
+              h.dead = true; state.kills++;
+              if (h.mesh) scene.remove(h.mesh);
+              if (state.modeHunters.filter(x => !x.dead).length <= 0) { endGame(true, 'You defeated all 4 masked hunters in the Pit Girl woods!'); return; }
+            }
+            break;
+          }
+        }
+      }
+      if (!hit && state.noEyesNPC && state.noEyesNPC.banishTimer <= 0 && dist(pr, state.noEyesNPC) < 24) {
+        const ne = state.noEyesNPC; ne.hp -= pr.dmg; hit = true; sfx.hit();
+        if (ne.hp <= 0) { ne.banishTimer = 14; ne.hp = ne.maxHp; if (ne.mesh) ne.mesh.visible = false; showToast('The Man With No Eyes retreats!'); }
+      }
       if (!hit && state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 3 && dist(pr, state.antlerQueenNPC) < 24) {
         const aq = state.antlerQueenNPC; aq.hp -= pr.dmg; hit = true; sfx.hit();
         if (aq.hp <= 0) { aq.banishTimer = 14; aq.visible = false; aq.hp = aq.maxHp; showToast('Antler Queen banished temporarily!', 2.6); }
@@ -2185,7 +2537,9 @@
               const meatGain = Math.max(1, Math.round((a.kind === 'deer' ? 2 : 1) * state.char.huntBonus));
               state.inv.meat += meatGain; if (a.kind === 'wolf') state.kills++;
               if (a.mesh) state.fallingAnims.push({ mesh: a.mesh, kind: 'animal', t: 0, dur: 0.75 });
+              const wasWhiteStag = !!a.whiteStag;
               state.animals.splice(j, 1);
+              if (wasWhiteStag && state.mode === 'doomcoming') { endGame(true, 'You brought down the glowing White Stag under the Doomcoming moon!'); return; }
             }
             break;
           }
@@ -2196,7 +2550,23 @@
 
     state.squad.forEach((m, idx) => {
       if (state.char.id === 'antler_queen') { aiSurvivorUpdate(m, dt); return; }
-      if (!m.recruited) { if (m.mesh) { m.mesh.position.set(wx(m.x), 0, wz(m.y)); } return; }
+      if (!m.recruited) {
+        if (state.mode === 'doomcoming') {
+          m.wT = (m.wT || 0) - dt;
+          if (m.wT <= 0) { m.wT = rand(1.2, 2.8); m.angle = rand(0, Math.PI * 2); }
+          moveWithCollision(m, Math.cos(m.angle) * 62 * dt, Math.sin(m.angle) * 62 * dt);
+          m.walkPhase += dt * 7;
+        }
+        if (m.mesh) {
+          m.mesh.position.set(wx(m.x), 0, wz(m.y)); m.mesh.rotation.y = -m.angle + Math.PI / 2;
+          if (state.mode === 'doomcoming') {
+            const sw = Math.sin(m.walkPhase) * 0.45;
+            if (m.mesh.userData.legL) m.mesh.userData.legL.rotation.x = sw;
+            if (m.mesh.userData.legR) m.mesh.userData.legR.rotation.x = -sw;
+          }
+        }
+        return;
+      }
       if (m.atkCd > 0) m.atkCd -= dt;
       if (m.gatherTimer > 0) m.gatherTimer -= dt;
       if (m.task === 'follow') {
@@ -2334,6 +2704,8 @@
     state.animals.forEach(a => { if (a.kind === 'wolf' && (a.state === 'howl' || a.state === 'charge') && dist(p, a) < 300) threats.push(a); });
     if (state.hunt && state.hunt.mode === 'hunted') state.hunt.hunters.forEach(h => threats.push(h));
     if (state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 4) threats.push(state.antlerQueenNPC);
+    if (state.modeHunters) state.modeHunters.forEach(h => { if (!h.dead && dist(p, h) < 320) threats.push(h); });
+    if (state.noEyesNPC && state.noEyesNPC.banishTimer <= 0 && dist(p, state.noEyesNPC) < 300) threats.push(state.noEyesNPC);
 
     let closestThreat = null, closestTD = Infinity;
     threats.forEach(t => { const d = dist(p, t); if (d < closestTD) { closestTD = d; closestThreat = t; } });
@@ -2355,13 +2727,23 @@
     const eerieVig = document.getElementById('eerieVignette');
     if (eerieVig) { const ev = Math.round(clamp(0.42 + nightAlpha * 0.32 + tension * 0.25, 0.4, 0.94) * 40) / 40; if (ev !== state._ev) { state._ev = ev; eerieVig.style.opacity = String(ev); } }
 
-    const fogHue = 0.43;
-    const fogSat = 0.16;
-    const fogLight = Math.max(0.025, 0.22 * (1 - nightAlpha));
+    const fogHue = state.mode === 'doomcoming'
+      ? ((0.72 + Math.sin(performance.now() * 0.0007) * 0.24 + 1) % 1)
+      : state.mode === 'winter' ? 0.56 : 0.43;
+    const fogSat = state.mode === 'doomcoming' ? 0.55 : state.mode === 'winter' ? 0.18 : 0.16;
+    const fogLight = state.mode === 'winter'
+      ? Math.max(0.18, 0.72 * (1 - nightAlpha * 0.7))
+      : Math.max(0.025, 0.22 * (1 - nightAlpha));
     const skyCol = new THREE.Color().setHSL(fogHue, fogSat, fogLight);
     scene.background = skyCol;
     scene.fog.color.copy(skyCol);
-    scene.fog.density = 0.0029 + nightAlpha * 0.0025 + tension * 0.0012 + (state.rainLevel || 0) * 0.0012;
+    scene.fog.density = (state.mode === 'winter' ? 0.0046 : 0.0029) + nightAlpha * 0.0025 + tension * 0.0012 + (state.rainLevel || 0) * 0.0012;
+    if (state.mode === 'doomcoming') {
+      camera.fov = 62 + Math.sin(performance.now() * 0.0022) * 3.5;
+      camera.updateProjectionMatrix();
+    } else if (camera.fov !== 62) {
+      camera.fov = 62; camera.updateProjectionMatrix();
+    }
     sunLight.intensity = Math.max(0.09, 0.85 * (1 - nightAlpha)) * (1 - (state.rainLevel || 0) * 0.45);
     hemiLight.intensity = Math.max(0.16, 0.55 * (1 - nightAlpha * 0.78));
     starsPoints.visible = nightAlpha > 0.25;
@@ -2429,6 +2811,16 @@
       mctx.fillRect(s.x * sc - 1.5, s.y * sc - 1.5, 3, 3);
     });
     state.squad.forEach(m => { if (m.dead) return; if (m.recruited || state.char.id === 'antler_queen') { mctx.fillStyle = state.char.id === 'antler_queen' ? '#ef4444' : '#38bdf8'; mctx.beginPath(); mctx.arc(m.x * sc, m.y * sc, 2, 0, Math.PI * 2); mctx.fill(); } });
+    if (state.mode === 'transponder' && state.planeParts) {
+      state.planeParts.forEach(pp => { if (!pp.found) { mctx.fillStyle = '#38bdf8'; mctx.fillRect(pp.x * sc - 2, pp.y * sc - 2, 4, 4); } });
+    }
+    if (state.mode === 'pitgirl' && state.modeHunters) {
+      state.modeHunters.forEach(h => { if (!h.dead) { mctx.fillStyle = '#ef4444'; mctx.beginPath(); mctx.arc(h.x * sc, h.y * sc, 2.2, 0, Math.PI * 2); mctx.fill(); } });
+    }
+    if (state.mode === 'doomcoming') {
+      const stag = state.animals.find(a => a.whiteStag);
+      if (stag) { mctx.fillStyle = '#ffffff'; mctx.beginPath(); mctx.arc(stag.x * sc, stag.y * sc, 2.5, 0, Math.PI * 2); mctx.fill(); }
+    }
     const senseR = state.char.symbolSense ? 380 : 140;
     state.symbols.forEach(sym => { if (sym.found || dist(state.player, sym) <= senseR) { mctx.fillStyle = sym.found ? '#d4a843' : '#f43f5e'; mctx.beginPath(); mctx.arc(sym.x * sc, sym.y * sc, 2.3, 0, Math.PI * 2); mctx.fill(); } });
     mctx.save(); mctx.translate(state.player.x * sc, state.player.y * sc); mctx.rotate(state.player.angle);
@@ -2481,7 +2873,7 @@
     };
     state = createInitialState(charObj);
     state.diff = diffId;
-    const ws = state.animals.filter(a => a.kind === 'wolf'), want = Math.round(12 * DF().wolves);
+    const ws = state.animals.filter(a => a.kind === 'wolf'), want = Math.round(12 * DF().wolves * (state.mode === 'winter' ? 2 : 1));
     ws.slice(want).forEach(w => state.animals.splice(state.animals.indexOf(w), 1));
     for (let i = 12; i < want; i++) state.animals.push({ ...ws[0], id: 'wolf_x' + i, x: rand(150, WORLD_SIZE - 150), y: rand(150, WORLD_SIZE - 150) });
     rebuild3DWorld();
@@ -2498,6 +2890,7 @@
     document.getElementById('threatArrow').classList.add('hidden');
     document.getElementById('lowHpVignette').classList.add('hidden');
     document.getElementById('aqStalkBorder').style.opacity = '0';
+    const boEl = document.getElementById('blackoutOverlay'); if (boEl) { boEl.style.opacity = '0'; boEl.classList.add('hidden'); }
     document.getElementById('introOverlay').classList.remove('hidden');
 
     if (rafId) cancelAnimationFrame(rafId);
@@ -2516,7 +2909,7 @@
     state.gameOver = true;
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {}
     try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
-    ['hudTop', 'mobileControls', 'radarPill', 'threatArrow', 'lowHpVignette', 'pcCrosshair'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ['hudTop', 'mobileControls', 'radarPill', 'threatArrow', 'lowHpVignette', 'pcCrosshair', 'blackoutOverlay'].forEach(id => document.getElementById(id).classList.add('hidden'));
     document.getElementById('aqStalkBorder').style.opacity = '0';
     document.getElementById('endIcon').textContent = state.char.id === 'antler_queen' ? (victory ? '🦌' : '🚁') : (victory ? '🚁' : '💀');
     const title = document.getElementById('endTitle');
@@ -2537,6 +2930,29 @@
     } else {
       document.getElementById('endModal').classList.remove('hidden');
     }
+  }
+
+  const MODES = {
+    survival:    { label: '🌲 Classic',        desc: 'Survive 7 days, uncover 5 Symbols, or hunt the squad as the Antler Queen.' },
+    doomcoming:  { label: '🍄 Doomcoming',     desc: 'Shroom trip at dusk! Rally 3 squadmates or slay the glowing White Stag before dawn.' },
+    pitgirl:     { label: '🃏 Pit Girl',       desc: 'Snowy midnight chase! Lure 4 masked hunters into 14 spike pits or survive 90s.' },
+    winter:      { label: '❄️ Dead of Winter', desc: 'Permanent blizzard, no berries or herbs, 2x wolf packs. Survive 4 winter days.' },
+    darktai:     { label: '👁️ Other Tai',      desc: 'Midnight blackouts & The Man With No Eyes. Survive to Day 3 or find 3 Symbols.' },
+    transponder: { label: '📻 Transponder',    desc: 'Find 4 Plane Parts, return to the Plane Wreck, and hold out 45s for rescue.' }
+  };
+  let gameModeId = 'survival';
+  function buildModeUI() {
+    const box = document.getElementById('modeRow'), desc = document.getElementById('modeDesc');
+    if (!box) return;
+    box.innerHTML = '';
+    Object.entries(MODES).forEach(([id, m]) => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = `btn-touch px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${gameModeId === id ? 'bg-amber-500 text-black border-amber-300' : 'bg-white/5 text-stone-200 border-white/15'}`;
+      b.textContent = m.label;
+      b.addEventListener('click', () => { sfx.init(); sfx.pickup(); gameModeId = id; buildModeUI(); });
+      box.appendChild(b);
+    });
+    if (desc) desc.textContent = (MODES[gameModeId] || MODES.survival).desc;
   }
 
   const DIFFS = {
@@ -2802,6 +3218,7 @@
     buildCharGrid();
     buildCustomizerUI();
     setupEvents();
+    buildModeUI();
     buildDiffUI();
     if (hasSave()) document.getElementById('btnContinue').classList.remove('hidden');
     document.getElementById('btnContinue').addEventListener('click', loadGame);
