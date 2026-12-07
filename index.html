@@ -1195,6 +1195,7 @@
         scene.add(h.mesh);
       });
     }
+    if (state.rival) rivalBuildMeshes();
     if (state.noEyesNPC) {
       const ne = new THREE.Group();
       const suit = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 26, 8), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
@@ -1347,6 +1348,8 @@
 
     const mode = (charObj.id === 'antler_queen') ? 'survival' : (gameModeId || 'survival');
     if (mode === 'winter') { bushes.length = 0; herbs.length = 0; }
+    let rival = null;
+    if (mode === 'rivalcamps') { rival = rivalSetup(charObj, trees, rocks, bushes, herbs, sticks, cx, cy); symbols.length = 0; squad.length = 0; }
 
     let pitTraps = null, modeHunters = null, noEyesNPC = null, planeParts = null, phantoms = null;
     if (mode === 'doomcoming') {
@@ -1392,7 +1395,7 @@
       modeTimer: mode === 'pitgirl' ? 90 : 0,
       phantomTimer: 10, blackoutCooldown: 32, blackoutTimer: 0,
       partsFound: 0, transponderActive: false, transponderHoldout: 45, waveTimer: 6,
-      pitTraps, modeHunters, noEyesNPC, planeParts, phantoms,
+      pitTraps, modeHunters, noEyesNPC, planeParts, phantoms, rival,
       toastTimer: 0, swingAnim: 0, attackCd: 0, forageTimer: 0, huntCooldown: 25, hunt: null, eerieTimer: 12, hbTimer: 0,
       introCutscene: { timer: 0, dur: 4.5 }, rescueCutscene: null,
       char: charObj, antlerQueenNPC,
@@ -1411,6 +1414,204 @@
   }
 
   // ==================== HUNTS & UI ====================
+  let rivalSide = 'cabin';
+  function rivalSetup(charObj, trees, rocks, bushes, herbs, sticks, cx, cy) {
+    const side = rivalSide === 'wild' ? 'wild' : 'cabin', other = side === 'cabin' ? 'wild' : 'cabin';
+    const camps = {
+      cabin: { id: 'cabin', name: "Taissa's Cabin", x: cx + 330, y: cy - 330, hp: 400, maxHp: 400, color: 0xf59e0b },
+      wild:  { id: 'wild',  name: "Lottie's Camp",  x: cx - 620, y: cy - 150, hp: 400, maxHp: 400, color: 0xe7e5e4 }
+    };
+    [camps.cabin, camps.wild].forEach(cp => [trees, rocks, bushes, herbs, sticks].forEach(arr => {
+      for (let i = arr.length - 1; i >= 0; i--) if (Math.hypot(arr[i].x - cp.x, arr[i].y - cp.y) < 130) arr.splice(i, 1);
+    }));
+    const pool = CHARACTERS.filter(c => c.id !== charObj.id && !c.antlerQueen);
+    const pref = {
+      cabin: ['taissa', 'shauna', 'van', 'misty', 'ben', 'jackie', 'natalie', 'lottie'],
+      wild:  ['lottie', 'natalie', 'jackie', 'ben', 'misty', 'van', 'shauna', 'taissa']
+    };
+    const take = (camp, n) => {
+      const out = [];
+      pref[camp].forEach(id => { if (out.length < n) { const i = pool.findIndex(c => c.id === id); if (i >= 0) out.push(pool.splice(i, 1)[0]); } });
+      return out;
+    };
+    const enemyTeam = take(other, 4), allyTeam = take(side, 3);
+    const members = [];
+    const add = (c, camp, i, n) => {
+      const cp = camps[camp], a = (i / n) * Math.PI * 2 + 0.5;
+      const mx = cp.x + Math.cos(a) * 45, my = cp.y + Math.sin(a) * 45;
+      members.push({ ...c, id: 'rv_' + c.id, camp: camp, x: mx, y: my, angle: rand(0, 6.28), walkPhase: 0, hp: (camp === side ? 110 : 90), maxHp: (camp === side ? 110 : 90), atkCd: 0, order: 'defend', dead: false, respawnT: 0, raidT: 0, home: { x: cp.x, y: cp.y } });
+    };
+    enemyTeam.forEach((c, i) => add(c, other, i, enemyTeam.length));
+    allyTeam.forEach((c, i) => add(c, side, i, allyTeam.length));
+    return { side: side, other: other, camps: camps, members: members, raidTimer: 40, supplyT: 0, lastPct: 100 };
+  }
+  function rivalBuildMeshes() {
+    const rv = state.rival; if (!rv) return;
+    ['cabin', 'wild'].forEach(k => {
+      const cp = rv.camps[k], g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2, 62, 6), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 }));
+      pole.position.y = 31; g.add(pole);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(26, 16, 1), new THREE.MeshStandardMaterial({ color: cp.color, emissive: cp.color, emissiveIntensity: 0.25 }));
+      flag.position.set(14, 52, 0); g.add(flag); g.userData.flag = flag;
+      if (k === 'wild') {
+        const am = new THREE.MeshStandardMaterial({ color: 0x78350f });
+        [-1, 1].forEach(s => { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1, 14, 5), am); a.position.set(s * 5, 69, 0); a.rotation.z = -s * 0.5; g.add(a); });
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.1 + 0.6;
+        const t = new THREE.Mesh(new THREE.ConeGeometry(16, 22, 4), new THREE.MeshStandardMaterial({ color: k === 'cabin' ? 0x6e4b2b : 0x4b5563, roughness: 0.9 }));
+        t.position.set(Math.cos(a) * 82, 11, Math.sin(a) * 82); t.rotation.y = Math.PI / 4; g.add(t);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 2, 6, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+      ring.rotation.x = Math.PI / 2; ring.position.set(-26, 2, 26); g.add(ring);
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(5.5, 14, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      fl.position.set(-26, 8, 26); g.add(fl);
+      const fLight = new THREE.PointLight(0xf97316, 1.2, 170); fLight.position.set(-26, 14, 26); g.add(fLight);
+      const barBg = new THREE.Mesh(new THREE.PlaneGeometry(46, 6), new THREE.MeshBasicMaterial({ color: 0x111827, depthTest: false }));
+      barBg.position.y = 82; barBg.renderOrder = 9; g.add(barBg);
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(44, 4), new THREE.MeshBasicMaterial({ color: k === rv.side ? 0x22c55e : 0xef4444, depthTest: false }));
+      bar.position.y = 82; bar.renderOrder = 10; g.add(bar);
+      g.userData.bar = bar; g.userData.barBg = barBg;
+      g.position.set(wx(cp.x), 0, wz(cp.y));
+      cp.mesh = g; scene.add(g);
+    });
+    rv.members.forEach(m => {
+      m.mesh = build3DSurvivor(m, false);
+      const mk = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5, 4), new THREE.MeshBasicMaterial({ color: m.camp === rv.side ? 0x22c55e : 0xef4444 }));
+      mk.rotation.x = Math.PI; mk.position.y = 41; m.mesh.add(mk);
+      m.mesh.position.set(wx(m.x), 0, wz(m.y));
+      m.mesh.visible = !m.dead;
+      scene.add(m.mesh);
+    });
+  }
+  function rivalKill(m) {
+    if (m.dead) return;
+    const rv = state.rival;
+    m.dead = true; m.respawnT = 30; sfx.wolf();
+    if (m.mesh) state.fallingAnims.push({ mesh: m.mesh, kind: 'animal', t: 0, dur: 0.75 });
+    if (m.camp !== rv.side) { state.kills++; showToast(m.name + ' is down! (respawns in 30s)', 2.2); }
+    else showToast('Your ally ' + m.name + ' fell! (respawns in 30s)', 2.4);
+  }
+  function rivalPlayerStrike(p, w, dmg) {
+    const rv = state.rival; if (!rv) return false;
+    for (const m of rv.members) {
+      if (!m.dead && m.camp !== rv.side && dist(p, m) <= w.range + 24) { m.hp -= dmg; sfx.hit(); if (m.hp <= 0) rivalKill(m); return true; }
+    }
+    const foe = rv.camps[rv.other];
+    if (foe.hp > 0 && dist(p, foe) <= w.range + 40) {
+      foe.hp -= dmg; sfx.chop();
+      showToast('Enemy banner ' + Math.max(0, Math.round(foe.hp / foe.maxHp * 100)) + '%', 1.2);
+      return true;
+    }
+    return false;
+  }
+  function rivalProjectileHit(pr) {
+    const rv = state.rival; if (!rv) return false;
+    for (const m of rv.members) {
+      if (!m.dead && m.camp !== rv.side && dist(pr, m) < 22) { m.hp -= pr.dmg; sfx.hit(); if (m.hp <= 0) rivalKill(m); return true; }
+    }
+    const foe = rv.camps[rv.other];
+    if (foe.hp > 0 && dist(pr, foe) < 30) { foe.hp -= pr.dmg; sfx.chop(); return true; }
+    return false;
+  }
+  function rivalInteract(p) {
+    const rv = state.rival; if (!rv) return false;
+    for (const m of rv.members) {
+      if (!m.dead && m.camp === rv.side && dist(p, m) < 65) {
+        m.order = m.order === 'raid' ? 'defend' : 'raid';
+        sfx.symbol();
+        showToast(m.name + (m.order === 'raid' ? ' will RAID the rival camp!' : ' will DEFEND camp.'), 2.4);
+        return true;
+      }
+    }
+    const mine = rv.camps[rv.side];
+    if (dist(p, mine) < 70) {
+      if (rv.supplyT <= 0) {
+        rv.supplyT = 40; state.inv.cookedMeat += 1; state.inv.bandages += 1; state.inv.wood += 2;
+        p.sanity = Math.min(p.maxSanity, p.sanity + 10); sfx.pickup();
+        showToast('Camp stores: +1 Meat, +1 Bandage, +2 Wood', 2.6);
+      } else showToast('Camp stores restock in ' + Math.ceil(rv.supplyT) + 's', 1.8);
+      return true;
+    }
+    return false;
+  }
+  function rivalUpdate(dt) {
+    const rv = state.rival, p = state.player; if (!rv) return;
+    const mine = rv.camps[rv.side], theirs = rv.camps[rv.other];
+    const now = performance.now() * 0.003;
+    if (rv.supplyT > 0) rv.supplyT -= dt;
+    ['cabin', 'wild'].forEach(k => {
+      const cp = rv.camps[k];
+      if (!cp.mesh) return;
+      const u = cp.mesh.userData, r = clamp(cp.hp / cp.maxHp, 0.001, 1);
+      u.bar.scale.x = r; u.bar.quaternion.copy(camera.quaternion); u.barBg.quaternion.copy(camera.quaternion);
+      u.flag.rotation.y = Math.sin(now * 2 + (k === 'wild' ? 1.5 : 0)) * 0.25;
+    });
+    rv.raidTimer -= dt;
+    if (rv.raidTimer <= 0) {
+      rv.raidTimer = 38;
+      const squad = rv.members.filter(m => !m.dead && m.camp === rv.other);
+      const nRaid = Math.min(squad.length, 1 + Math.ceil(state.day / 2));
+      for (let i = 0; i < nRaid; i++) { squad[i].order = 'raid'; squad[i].raidT = 28; }
+      if (squad.length) { sfx.huntHorn(); showToast('⚔️ ' + theirs.name + ' is RAIDING your camp!', 3); }
+    }
+    rv.members.forEach(m => {
+      if (m.dead) {
+        m.respawnT -= dt;
+        if (m.respawnT <= 0) {
+          m.dead = false; m.hp = m.maxHp; m.order = 'defend'; m.raidT = 0;
+          m.x = m.home.x + rand(-45, 45); m.y = m.home.y + rand(-45, 45);
+          if (m.mesh) { if (!m.mesh.parent) scene.add(m.mesh); m.mesh.rotation.z = 0; m.mesh.position.set(wx(m.x), 0, wz(m.y)); m.mesh.visible = true; }
+        }
+        return;
+      }
+      const ally = m.camp === rv.side, home = rv.camps[m.camp], foeCamp = ally ? theirs : mine;
+      if (m.atkCd > 0) m.atkCd -= dt;
+      if (m.raidT > 0) { m.raidT -= dt; if (m.raidT <= 0 && !ally) m.order = 'defend'; }
+      let foe = null, fd = (m.order === 'raid' ? 60 : 150), tPlayer = false;
+      rv.members.forEach(o => { if (!o.dead && o.camp !== m.camp) { const d = dist(m, o); if (d < fd) { fd = d; foe = o; } } });
+      if (!ally) { const d = dist(m, p); if (d < fd) { fd = d; foe = p; tPlayer = true; } }
+      let speed = 98, tx, ty;
+      if (foe) { tx = foe.x; ty = foe.y; speed = 108; }
+      else if (m.order === 'raid') { tx = foeCamp.x; ty = foeCamp.y; }
+      else {
+        m.wT = (m.wT || 0) - dt;
+        if (!m.wp || m.wT <= 0) { m.wT = rand(2, 5); const a = rand(0, 6.28), r = rand(20, 90); m.wp = { x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r }; }
+        tx = m.wp.x; ty = m.wp.y; speed = 45;
+      }
+      const dd = Math.hypot(tx - m.x, ty - m.y);
+      let moved = false;
+      if (dd > (foe ? 24 : (m.order === 'raid' ? 42 : 12))) {
+        m.angle = Math.atan2(ty - m.y, tx - m.x);
+        moveWithCollision(m, Math.cos(m.angle) * speed * dt, Math.sin(m.angle) * speed * dt); moved = true;
+      }
+      if (foe && fd < 28 && m.atkCd <= 0) {
+        m.atkCd = 1.1;
+        if (tPlayer) { p.hp -= 7; sfx.hit(); showToast('-7 ' + m.name + ' attacks!', 1.4); }
+        else { foe.hp -= 9; if (foe.hp <= 0) rivalKill(foe); }
+      } else if (!foe && m.order === 'raid' && foeCamp.hp > 0 && dist(m, foeCamp) < 48 && m.atkCd <= 0) {
+        m.atkCd = 1.2; foeCamp.hp -= 6; sfx.chop();
+      }
+      if (moved) m.walkPhase += dt * 9;
+      if (m.mesh) {
+        m.mesh.position.set(wx(m.x), 0, wz(m.y));
+        m.mesh.rotation.y = -m.angle + Math.PI / 2; m.mesh.rotation.z = 0;
+        const sw = moved ? Math.sin(m.walkPhase) * 0.5 : 0;
+        if (m.mesh.userData.legL) m.mesh.userData.legL.rotation.x = sw;
+        if (m.mesh.userData.legR) m.mesh.userData.legR.rotation.x = -sw;
+      }
+    });
+    const pct = Math.round(mine.hp / mine.maxHp * 100);
+    if (pct <= 75 && rv.lastPct > 75 || pct <= 50 && rv.lastPct > 50 || pct <= 25 && rv.lastPct > 25) showToast('🔥 Your banner is at ' + pct + '%!', 2.6);
+    rv.lastPct = pct;
+    if (theirs.hp <= 0) { endGame(true, 'You razed ' + theirs.name + "'s banner! The rival camp scatters into the woods."); return; }
+    if (mine.hp <= 0) { endGame(false, mine.name + "'s banner burned. Your camp was overrun."); return; }
+    if (state.day >= 6) {
+      const a = mine.hp / mine.maxHp, b = theirs.hp / theirs.maxHp;
+      if (a > b) endGame(true, 'Day 6 — your camp held and the rival banner is in tatters. You win!');
+      else endGame(false, a < b ? 'Day 6 — the rival camp held the stronger banner.' : 'Day 6 — a bloody stalemate. Neither banner fell.');
+    }
+  }
   function startHunt(forcedMode = null) {
     if (!state || state.hunt || state.rescueCutscene || state.introCutscene) return;
     const p = state.player;
@@ -1563,6 +1764,13 @@
         const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
         rp.textContent = 'Nearest: ' + nm.name + ' ' + arrow + ' ' + Math.round(nd) + 'm • ' + alive + ' left';
       }
+      return;
+    }
+    if (state.mode === 'rivalcamps' && state.rival) {
+      const rv = state.rival, mine = rv.camps[rv.side], theirs = rv.camps[rv.other];
+      const ang = Math.atan2(theirs.y - p.y, theirs.x - p.x);
+      const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+      rp.textContent = '⚔️ Yours ' + Math.round(mine.hp / mine.maxHp * 100) + '% • Enemy ' + Math.round(theirs.hp / theirs.maxHp * 100) + '% ' + arrow + ' ' + Math.round(dist(p, theirs)) + 'm • Day ' + state.day + '/6';
       return;
     }
     if (state.mode === 'transponder') {
@@ -1824,6 +2032,7 @@
         if (!m.dead && dist(p, m) <= w.range + 24) { m.hp -= dmg; hitSomething = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
       }
     }
+    if (!hitSomething && state.rival && rivalPlayerStrike(p, w, dmg)) hitSomething = true;
     if (!hitSomething && state.phantoms) {
       for (let i = state.phantoms.length - 1; i >= 0; i--) {
         const ph = state.phantoms[i];
@@ -2018,11 +2227,66 @@
       : state.mode === 'pitgirl' ? '🃏 Pit Girl Ritual! Lure 4 hunters into spike pits or survive 90s!'
       : state.mode === 'winter' ? '❄️ Dead of Winter! Endure 4 blizzard days with scarce food!'
       : state.mode === 'darktai' ? '👁️ Other Tai! Survive to Day 3 or find 3 Symbols without succumbing!'
+      : state.mode === 'rivalcamps' ? '⚔️ Rival Camps! Strike the enemy banner. Gather near allies to send them raiding; Gather at your banner for supplies.'
       : state.mode === 'transponder' ? '📻 Collect 4 Plane Parts and repair the Transponder at the Plane Wreck!'
       : (state.char.id === 'antler_queen' ? 'HUNT the survivors before they find all 10 Symbols!' : 'Survive as ' + state.char.fullName + '! Drag screen to look in 3D.');
     showToast(modeIntro, 4);
   }
 
+  const ISL_X = 6000, ISL_Z = 6000; // the ending island is far outside the forest map
+  let endIslandGroup = null;
+  function ensureEndIsland() {
+    if (endIslandGroup && endIslandGroup.parent) return endIslandGroup;
+    const A = sharedAssets();
+    const g = new THREE.Group(); g.position.set(ISL_X, 0, ISL_Z);
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({ color: 0x1b6a80, roughness: 0.35, metalness: 0.25 }));
+    sea.rotation.x = -Math.PI / 2; sea.position.y = -3; g.add(sea);
+    const sand = new THREE.Mesh(new THREE.CylinderGeometry(215, 235, 8, 40), new THREE.MeshStandardMaterial({ color: 0xd9c38f, roughness: 1 }));
+    sand.position.y = -4; sand.receiveShadow = true; g.add(sand);
+    const grass = new THREE.Mesh(new THREE.CylinderGeometry(165, 178, 8.4, 40), new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 1 }));
+    grass.position.y = -3.8; grass.receiveShadow = true; g.add(grass);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9 + 0.3, r = 150 + (i % 3) * 8;
+      const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(10 + (i % 3) * 4, 0), A.rockMat);
+      rk.position.set(Math.cos(a) * r, 5, Math.sin(a) * r); g.add(rk);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.8 + 1.1, r = 125 + (i % 4) * 8;
+      const b = new THREE.Mesh(A.bushGeo, A.bushMat);
+      b.position.set(Math.cos(a) * r, 7, Math.sin(a) * r); g.add(b);
+    }
+    const figs = [];
+    const crew = [state.char].concat(state.squad.filter(m => m.recruited && !m.dead));
+    crew.forEach((c, i) => {
+      const mesh = build3DSurvivor(c);
+      const fx = i === 0 ? -10 : -10 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 26;
+      const fz = 40 + (i % 2) * 10;
+      mesh.position.set(fx, 0, fz);
+      mesh.rotation.y = -Math.atan2(-70 - fz, 35 - fx) + Math.PI / 2;
+      g.add(mesh); figs.push({ mesh: mesh });
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 2.5, 6, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(0, 2, -10); g.add(ring);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 18, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+    flame.position.set(0, 9, -10); g.add(flame);
+    const fl = new THREE.PointLight(0xf97316, 1.4, 220); fl.position.set(0, 16, -10); g.add(fl);
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(45, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfde68a, fog: false }));
+    sun.position.set(-500, 300, -1500); g.add(sun);
+    g.userData.flame = flame; g.userData.figs = figs;
+    scene.add(g); endIslandGroup = g; return g;
+  }
+  function updateEndIsland(dt, t) {
+    const g = ensureEndIsland();
+    if (scene.background && scene.background.set) scene.background.set(0x8ec5e6);
+    scene.fog.color.set(0x8ec5e6); scene.fog.density = 0.0007;
+    sunLight.position.set(ISL_X - 300, 420, ISL_Z - 200); sunLight.target.position.set(ISL_X, 0, ISL_Z);
+    sunLight.intensity = 1.1; hemiLight.intensity = 0.8; torchLight.intensity = 0;
+    if (heldGroup) heldGroup.visible = false;
+    sfx.setRain(0);
+    const tm = state.rescueCutscene ? state.rescueCutscene.timer : 0;
+    g.userData.figs.forEach((f, i) => { f.mesh.position.y = Math.abs(Math.sin(tm * 5 + i * 1.3)) * 2.2; });
+    g.userData.flame.scale.y = 0.8 + Math.sin(tm * 14) * 0.25;
+  }
   function triggerRescueCutscene(msg) {
     if (state.char.id === 'antler_queen') { if (!state.gameOver) endGame(true, 'Winter fell over the Rockies and the survivors never found all ten Symbols. The wilderness is yours.'); return; }
     if (state.rescueCutscene) return;
@@ -2031,7 +2295,7 @@
       if (state.hunt.prey && state.hunt.prey.mesh) scene.remove(state.hunt.prey.mesh);
     }
     state.hunt = null;
-    state.rescueCutscene = { timer: 0, dur: 6.2, msg };
+    state.rescueCutscene = { timer: 0, dur: 9, msg };
     document.getElementById('hudTop').classList.add('hidden');
     document.getElementById('mobileControls').classList.add('hidden');
     document.getElementById('radarPill').classList.add('hidden');
@@ -2139,13 +2403,15 @@
     if (state.rescueCutscene) {
       state.rescueCutscene.timer += dt;
       const rc = state.rescueCutscene, t = clamp(rc.timer / rc.dur, 0, 1);
-      const px = wx(state.player.x), pz = wz(state.player.y);
+      const px = ISL_X, pz = ISL_Z; updateEndIsland(dt, t);
       if (chopperGroup) {
-        chopperGroup.position.set(px + 60 * (1 - t), 190 - Math.min(1, t * 1.4) * 145, pz - 40);
+        { const ct = Math.min(1, t * 1.15), e = 1 - (1 - ct) * (1 - ct);
+        chopperGroup.position.set(px + 260 * (1 - e) + 35 * e, 230 * (1 - e) + 2 * e, pz - 330 * (1 - e) - 70 * e);
+        chopperGroup.rotation.y = Math.atan2(-225, 260); }
         chopperGroup.userData.rotor.rotation.y += dt * 28; if (chopperGroup.userData.mixer) chopperGroup.userData.mixer.update(dt);
       }
-      camera.position.set(px - 110, 48, pz + 110);
-      camera.lookAt(px + 20, 35, pz - 20);
+      { const ca = 0.35 + t * 1.0; camera.position.set(px + Math.sin(ca) * 150, 34 + t * 14, pz + Math.cos(ca) * 150); }
+      camera.lookAt(px + (chopperGroup ? (chopperGroup.position.x - px) * 0.35 : 0), 24 + (chopperGroup ? chopperGroup.position.y * 0.25 : 0), pz + (chopperGroup ? (chopperGroup.position.z - pz) * 0.35 : 0));
       if (rc.timer >= rc.dur) {
         const msg = rc.msg; state.rescueCutscene = null;
         document.getElementById('rescueOverlay').classList.add('hidden');
@@ -2312,6 +2578,7 @@
     }
 
     // --- MODE-SPECIFIC UPDATES ---
+    if (state.mode === 'rivalcamps') { rivalUpdate(dt); if (state.gameOver) return; }
     if (state.mode === 'pitgirl') {
       state.modeTimer = Math.max(0, state.modeTimer - dt);
       if (state.modeTimer <= 0) { endGame(true, 'You outlasted the Pit Girl ritual until the hunt ended!'); return; }
@@ -2493,6 +2760,7 @@
           if (!m.dead && dist(pr, m) < 22) { m.hp -= pr.dmg; hit = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
         }
       }
+      if (!hit && state.rival && rivalProjectileHit(pr)) hit = true;
       if (!hit && state.phantoms) {
         for (let k = state.phantoms.length - 1; k >= 0; k--) {
           const ph = state.phantoms[k];
@@ -2699,6 +2967,7 @@
     if (state.hunt && state.hunt.mode === 'hunted') state.hunt.hunters.forEach(h => threats.push(h));
     if (state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 4) threats.push(state.antlerQueenNPC);
     if (state.modeHunters) state.modeHunters.forEach(h => { if (!h.dead && dist(p, h) < 320) threats.push(h); });
+    if (state.rival) state.rival.members.forEach(m => { if (!m.dead && m.camp !== state.rival.side && dist(p, m) < 300) threats.push(m); });
     if (state.noEyesNPC && state.noEyesNPC.banishTimer <= 0 && dist(p, state.noEyesNPC) < 300) threats.push(state.noEyesNPC);
 
     let closestThreat = null, closestTD = Infinity;
@@ -2815,6 +3084,11 @@
       const stag = state.animals.find(a => a.whiteStag);
       if (stag) { mctx.fillStyle = '#ffffff'; mctx.beginPath(); mctx.arc(stag.x * sc, stag.y * sc, 2.5, 0, Math.PI * 2); mctx.fill(); }
     }
+    if (state.rival) {
+      const rv = state.rival;
+      ['cabin', 'wild'].forEach(k => { const cp = rv.camps[k]; mctx.fillStyle = k === rv.side ? '#22c55e' : '#ef4444'; mctx.fillRect(cp.x * sc - 3, cp.y * sc - 3, 6, 6); });
+      rv.members.forEach(m => { if (m.dead) return; mctx.fillStyle = m.camp === rv.side ? '#86efac' : '#fca5a5'; mctx.beginPath(); mctx.arc(m.x * sc, m.y * sc, 1.8, 0, Math.PI * 2); mctx.fill(); });
+    }
     const senseR = state.char.symbolSense ? 380 : 140;
     state.symbols.forEach(sym => { if (sym.found || dist(state.player, sym) <= senseR) { mctx.fillStyle = sym.found ? '#d4a843' : '#f43f5e'; mctx.beginPath(); mctx.arc(sym.x * sc, sym.y * sc, 2.3, 0, Math.PI * 2); mctx.fill(); } });
     mctx.save(); mctx.translate(state.player.x * sc, state.player.y * sc); mctx.rotate(state.player.angle);
@@ -2868,6 +3142,7 @@
     };
     state = createInitialState(charObj);
     state.diff = diffId;
+    if (state.mode === 'rivalcamps' && state.rival) { const sc0 = state.rival.camps[state.rival.side]; state.player.x = sc0.x + 30; state.player.y = sc0.y + 70; }
     const ws = state.animals.filter(a => a.kind === 'wolf'), want = Math.round(12 * DF().wolves * (state.mode === 'winter' ? 2 : 1));
     ws.slice(want).forEach(w => state.animals.splice(state.animals.indexOf(w), 1));
     for (let i = 12; i < want; i++) state.animals.push({ ...ws[0], id: 'wolf_x' + i, x: rand(150, WORLD_SIZE - 150), y: rand(150, WORLD_SIZE - 150) });
@@ -2906,16 +3181,16 @@
     try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
     ['hudTop', 'mobileControls', 'radarPill', 'threatArrow', 'lowHpVignette', 'pcCrosshair', 'blackoutOverlay'].forEach(id => document.getElementById(id).classList.add('hidden'));
     document.getElementById('aqStalkBorder').style.opacity = '0';
-    document.getElementById('endIcon').textContent = state.char.id === 'antler_queen' ? (victory ? '🦌' : '🚁') : (victory ? '🚁' : '💀');
+    document.getElementById('endIcon').textContent = state.mode === 'rivalcamps' ? (victory ? '🏕️' : '🔥') : state.char.id === 'antler_queen' ? (victory ? '🦌' : '🚁') : (victory ? '🚁' : '💀');
     const title = document.getElementById('endTitle');
-    title.textContent = state.char.id === 'antler_queen' ? (victory ? 'THE WILDERNESS PREVAILS' : 'THEY ESCAPED THE WOODS') : (victory ? 'RESCUED FROM THE WILDERNESS' : 'CLAIMED BY THE WOODS');
+    title.textContent = state.mode === 'rivalcamps' ? (victory ? 'YOUR CAMP PREVAILS' : 'YOUR CAMP FELL') : state.char.id === 'antler_queen' ? (victory ? 'THE WILDERNESS PREVAILS' : 'THEY ESCAPED THE WOODS') : (victory ? 'RESCUED FROM THE WILDERNESS' : 'CLAIMED BY THE WOODS');
     title.className = `text-2xl font-black ${victory ? 'text-amber-400' : 'text-rose-400'}`;
     document.getElementById('endDesc').textContent = msg;
     document.getElementById('endDays').textContent = state.day;
     document.getElementById('endSymbols').textContent = state.symbolsFound + '/' + (state.char.id === 'antler_queen' ? 10 : 5);
     document.getElementById('endKills').textContent = state.kills;
     if (victory) {
-      const ch2 = document.querySelector('#creditsCard h2'); if (ch2) ch2.textContent = state.char.id === 'antler_queen' ? 'THE WILDERNESS PREVAILS' : 'RESCUED FROM THE WOODS';
+      const ch2 = document.querySelector('#creditsCard h2'); if (ch2) ch2.textContent = state.mode === 'rivalcamps' ? 'YOUR CAMP PREVAILS' : state.char.id === 'antler_queen' ? 'THE WILDERNESS PREVAILS' : 'RESCUED FROM THE WOODS';
       const card = document.getElementById('creditsCard');
       card.classList.remove('credits-animate');
       void card.offsetWidth;
@@ -2933,7 +3208,8 @@
     pitgirl:     { label: '🃏 Pit Girl',       desc: 'Snowy midnight chase! Lure 4 masked hunters into 14 spike pits or survive 90s.' },
     winter:      { label: '❄️ Dead of Winter', desc: 'Permanent blizzard, no berries or herbs, 2x wolf packs. Survive 4 winter days.' },
     darktai:     { label: '👁️ Other Tai',      desc: 'Midnight blackouts & The Man With No Eyes. Survive to Day 3 or find 3 Symbols.' },
-    transponder: { label: '📻 Transponder',    desc: 'Find 4 Plane Parts, return to the Plane Wreck, and hold out 45s for rescue.' }
+    transponder: { label: '📻 Transponder',    desc: 'Find 4 Plane Parts, return to the Plane Wreck, and hold out 45s for rescue.' },
+    rivalcamps:  { label: '⚔️ Rival Camps',     desc: 'Pick Taissa\'s Cabin or Lottie\'s Camp. Raid the rival banner, defend your own, win by Day 6.' }
   };
   let gameModeId = 'survival';
   function buildModeUI() {
@@ -2947,6 +3223,18 @@
       b.addEventListener('click', () => { sfx.init(); sfx.pickup(); gameModeId = id; buildModeUI(); });
       box.appendChild(b);
     });
+    const oldSide = document.getElementById('sideRow'); if (oldSide) oldSide.remove();
+    if (gameModeId === 'rivalcamps' && desc && desc.parentNode) {
+      const row = document.createElement('div'); row.id = 'sideRow'; row.className = 'flex gap-1.5 justify-center';
+      [['cabin', "🏚️ Taissa's Cabin"], ['wild', "🦌 Lottie's Camp"]].forEach(([id, label]) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'btn-touch px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ' + (rivalSide === id ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-white/5 text-stone-200 border-white/15');
+        b.textContent = label;
+        b.addEventListener('click', () => { sfx.init(); sfx.pickup(); rivalSide = id; buildModeUI(); });
+        row.appendChild(b);
+      });
+      desc.parentNode.insertBefore(row, desc);
+    }
     if (desc) desc.textContent = (MODES[gameModeId] || MODES.survival).desc;
   }
 
