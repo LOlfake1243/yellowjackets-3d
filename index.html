@@ -751,8 +751,8 @@
   const GLB_CFG = {
     wolf:     { file: 'wolf.glb',     size: 36,  yOffset: 0,   castShadow: true },
     deer:     { file: 'deer.glb',     size: 38,  yOffset: 0,   castShadow: true },
-    pine:     { file: 'pine.glb',     size: 75,  yOffset: 0,   castShadow: true },
-    mountain: { file: 'mountain.glb', size: 220, yOffset: -10, castShadow: false },
+    pine:     { file: 'pine.glb',     size: 135, yOffset: 0,   castShadow: true },
+    mountain: { file: 'mountain.glb', size: 420, yOffset: -18, castShadow: false },
     knife:    { file: 'knife.glb',    size: 10,  yOffset: 3,   centerY: true, castShadow: false },
     cabin:    { file: 'cabin.glb',    size: 92,  yOffset: 0,   castShadow: true }
   };
@@ -888,7 +888,7 @@
     const lm = A.leaf[Math.floor(Math.random() * 3)];
     A.coneGeos.forEach((geo, i) => { const c = new THREE.Mesh(geo, lm); c.position.y = 32 + i * 16; c.rotation.y = Math.random() * 6.28; c.castShadow = true; g.add(c); });
     if (glbCache.pine) applyGLBToGroup(g, 'pine'); else loadGLBAsset('pine');
-    g.scale.setScalar(size / 26);
+    g.scale.setScalar(size / (glbCache.pine ? 26 : 17));
     return g;
   }
 
@@ -1011,19 +1011,19 @@
     const cliffMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
     mountainGroups = [];
-    for (let b = -HALF_WORLD; b <= HALF_WORLD; b += 150) {
-      [[b, -HALF_WORLD], [b, HALF_WORLD], [-HALF_WORLD, b], [HALF_WORLD, b]].forEach(([px, pz]) => {
-        const h = rand(140, 240), mScale = h / 190;
+    for (let b = -HALF_WORLD; b <= HALF_WORLD; b += 115) {
+      [[b, -HALF_WORLD - 25], [b, HALF_WORLD + 25], [-HALF_WORLD - 25, b], [HALF_WORLD + 25, b]].forEach(([px, pz]) => {
+        const h = rand(260, 400), mScale = h / 320;
         const mg = new THREE.Group();
         mg.position.set(px, 0, pz);
         mg.userData.mScale = mScale;
         if (glbCache.mountain) {
           applyGLBToGroup(mg, 'mountain', mScale);
         } else {
-          const peak = new THREE.Mesh(new THREE.ConeGeometry(110, h, 5), cliffMat);
-          peak.position.set(0, h / 2 - 10, 0); mg.add(peak);
-          const cap = new THREE.Mesh(new THREE.ConeGeometry(42, h * 0.36, 5), snowMat);
-          cap.position.set(0, h * 0.82 - 10, 0); mg.add(cap);
+          const peak = new THREE.Mesh(new THREE.ConeGeometry(165, h, 6), cliffMat);
+          peak.position.set(0, h / 2 - 15, 0); mg.add(peak);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(62, h * 0.36, 6), snowMat);
+          cap.position.set(0, h * 0.82 - 15, 0); mg.add(cap);
         }
         scene.add(mg);
         mountainGroups.push(mg);
@@ -1162,18 +1162,54 @@
 
     const lake = { x: cx - 480, y: cy + 430, rx: 190, ry: 130 };
 
+    const nearStruct = (x, y, pad = 24) => structures.some(st => Math.hypot(st.x - x, st.y - y) < (st.radius || 35) + pad);
+    const inLake = (x, y, mult = 1.12) => Math.hypot((x - lake.x) / lake.rx, (y - lake.y) / lake.ry) < mult;
+
+    for (let i = 0; i < 780; i++) {
+      const x = rand(125, WORLD_SIZE - 125), y = rand(125, WORLD_SIZE - 125);
+      if (Math.hypot(x - cx, y - cy) < 140 || inLake(x, y, 1.15) || nearStruct(x, y, 22)) continue;
+      trees.push({ x, y, hp: 3, maxHp: 3, size: rand(24, 38), sway: rand(0, 6.28) });
+    }
+    for (let i = 0; i < 75; i++) {
+      const x = rand(125, WORLD_SIZE - 125), y = rand(125, WORLD_SIZE - 125);
+      if (Math.hypot(x - cx, y - cy) < 125 || inLake(x, y, 1.1) || nearStruct(x, y, 22)) continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.y - y) < 28)) continue;
+      rocks.push({ x, y, hp: 3, size: rand(14, 22) });
+    }
+    const isSpotClear = (x, y, pad = 28) => {
+      if (x < 125 || x > WORLD_SIZE - 125 || y < 125 || y > WORLD_SIZE - 125) return false;
+      if (inLake(x, y, 1.12) || nearStruct(x, y, pad)) return false;
+      if (trees.some(t => Math.hypot(t.x - x, t.y - y) < t.size * 0.35 + pad)) return false;
+      if (rocks.some(r => Math.hypot(r.x - x, r.y - y) < r.size + pad)) return false;
+      return true;
+    };
+    const clearSpot = (minX, maxX, minY, maxY, pad = 26) => {
+      for (let k = 0; k < 40; k++) {
+        const x = rand(minX, maxX), y = rand(minY, maxY);
+        if (isSpotClear(x, y, pad)) return { x, y };
+      }
+      return { x: clamp(cx + 45, 130, WORLD_SIZE - 130), y: clamp(cy + 45, 130, WORLD_SIZE - 130) };
+    };
+
     [0.35, 1.65, 2.9, 4.15, 5.45].forEach((ang, idx) => {
-      const r = rand(720, 1020);
-      symbols.push({ id: 'sym_' + idx, x: clamp(cx + Math.cos(ang) * r, 130, WORLD_SIZE - 130), y: clamp(cy + Math.sin(ang) * r, 130, WORLD_SIZE - 130), found: false });
+      let sx, sy;
+      for (let k = 0; k < 40; k++) {
+        const a = ang + rand(-0.25, 0.25), r = rand(680, 960);
+        sx = clamp(cx + Math.cos(a) * r, 145, WORLD_SIZE - 145);
+        sy = clamp(cy + Math.sin(a) * r, 145, WORLD_SIZE - 145);
+        if (isSpotClear(sx, sy, 34)) break;
+      }
+      symbols.push({ id: 'sym_' + idx, x: sx, y: sy, found: false });
     });
 
     CHARACTERS.filter(c => c.id !== charObj.id && !c.antlerQueen).slice(0, 4).forEach((c) => {
       let sx, sy;
-      do {
+      for (let k = 0; k < 40; k++) {
         const ang = rand(0, Math.PI * 2), r = rand(230, 740);
-        sx = clamp(cx + Math.cos(ang) * r, 110, WORLD_SIZE - 110);
-        sy = clamp(cy + Math.sin(ang) * r, 110, WORLD_SIZE - 110);
-      } while (Math.hypot((sx - lake.x) / lake.rx, (sy - lake.y) / lake.ry) < 1.15);
+        sx = clamp(cx + Math.cos(ang) * r, 130, WORLD_SIZE - 130);
+        sy = clamp(cy + Math.sin(ang) * r, 130, WORLD_SIZE - 130);
+        if (isSpotClear(sx, sy, 22)) break;
+      }
       squad.push({ ...c, x: sx, y: sy, angle: rand(0, Math.PI * 2), walkPhase: 0, recruited: false, task: 'follow' });
     });
 
@@ -1182,20 +1218,9 @@
       ...aqTemplate, x: cx - 260, y: cy - 290, angle: 0.8, walkPhase: 0, timer: 2, visible: false, hp: 140, maxHp: 140, atkCd: 0, banishTimer: 0, spottedTimer: 0
     };
 
-    for (let i = 0; i < 320; i++) {
-      const x = rand(80, WORLD_SIZE - 80), y = rand(80, WORLD_SIZE - 80);
-      if (Math.hypot(x - cx, y - cy) < 140) continue;
-      if (Math.hypot((x - lake.x) / lake.rx, (y - lake.y) / lake.ry) < 1.12) continue;
-      trees.push({ x, y, hp: 3, maxHp: 3, size: rand(22, 34), sway: rand(0, 6.28) });
-    }
-    for (let i = 0; i < 55; i++) {
-      const x = rand(80, WORLD_SIZE - 80), y = rand(80, WORLD_SIZE - 80);
-      if (Math.hypot(x - cx, y - cy) < 120) continue;
-      rocks.push({ x, y, hp: 3, size: rand(14, 22) });
-    }
-    for (let i = 0; i < 65; i++) bushes.push({ x: rand(90, WORLD_SIZE - 90), y: rand(90, WORLD_SIZE - 90), berries: 3 });
-    for (let i = 0; i < 40; i++) herbs.push({ x: rand(90, WORLD_SIZE - 90), y: rand(90, WORLD_SIZE - 90), active: true });
-    for (let i = 0; i < 55; i++) sticks.push({ x: rand(90, WORLD_SIZE - 90), y: rand(90, WORLD_SIZE - 90), active: true });
+    for (let i = 0; i < 65; i++) { const pt = clearSpot(130, WORLD_SIZE - 130, 130, WORLD_SIZE - 130, 22); bushes.push({ x: pt.x, y: pt.y, berries: 3 }); }
+    for (let i = 0; i < 40; i++) { const pt = clearSpot(130, WORLD_SIZE - 130, 130, WORLD_SIZE - 130, 18); herbs.push({ x: pt.x, y: pt.y, active: true }); }
+    for (let i = 0; i < 55; i++) { const pt = clearSpot(130, WORLD_SIZE - 130, 130, WORLD_SIZE - 130, 18); sticks.push({ x: pt.x, y: pt.y, active: true }); }
 
     for (let i = 0; i < 18; i++) {
       animals.push({ id: 'deer_' + i, kind: 'deer', stag: i % 2 === 0, x: rand(150, WORLD_SIZE - 150), y: rand(150, WORLD_SIZE - 150), vx: 0, vy: 0, angle: 0, walkPhase: rand(0, 6), hp: 45, maxHp: 45, state: 'wander', timer: rand(1, 4) });
@@ -1675,16 +1700,23 @@
 
   // ==================== UPDATE & 3D SYNC ====================
   function blocked(x, y) {
-    for (const t of state.trees) { if (Math.abs(t.x - x) < 26 && Math.abs(t.y - y) < 26 && Math.hypot(t.x - x, t.y - y) < t.size * 0.28 + 12) return true; }
-    for (const r of state.rocks) { if (Math.hypot(r.x - x, r.y - y) < r.size + 10) return true; }
-    for (const st of state.structures) { if ((st.type === 'plane' || st.type === 'cabin') && Math.hypot(st.x - x, st.y - y) < st.radius) return true; }
+    if (x < 118 || x > WORLD_SIZE - 118 || y < 118 || y > WORLD_SIZE - 118) return true;
+    for (const t of state.trees) { if (Math.abs(t.x - x) < 30 && Math.abs(t.y - y) < 30 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
+    for (const r of state.rocks) { if (Math.hypot(r.x - x, r.y - y) < r.size + 12) return true; }
+    for (const st of state.structures) { if ((st.type === 'plane' || st.type === 'cabin' || st.type === 'shelter') && Math.hypot(st.x - x, st.y - y) < (st.radius || 36)) return true; }
     const L = state.lake;
-    return Math.hypot((x - L.x) / L.rx, (y - L.y) / L.ry) < 0.92;
+    return Math.hypot((x - L.x) / L.rx, (y - L.y) / L.ry) < 0.95;
   }
   function moveWithCollision(e, dx, dy) {
-    const nx = clamp(e.x + dx, 30, WORLD_SIZE - 30), ny = clamp(e.y + dy, 30, WORLD_SIZE - 30);
+    const ox = e.x, oy = e.y;
+    const nx = clamp(e.x + dx, 118, WORLD_SIZE - 118), ny = clamp(e.y + dy, 118, WORLD_SIZE - 118);
     if (!blocked(nx, e.y)) e.x = nx;
     if (!blocked(e.x, ny)) e.y = ny;
+    if (e.x === ox && e.y === oy && (Math.abs(dx) + Math.abs(dy)) > 0.01) {
+      const sx = clamp(e.x - dy * 0.7, 118, WORLD_SIZE - 118), sy = clamp(e.y + dx * 0.7, 118, WORLD_SIZE - 118);
+      if (!blocked(sx, e.y)) e.x = sx;
+      else if (!blocked(e.x, sy)) e.y = sy;
+    }
   }
   let rain = null, lowGfx = false;
   function applyQuality() {
@@ -1878,8 +1910,7 @@
             }
           }
         } else if (syms >= 4) {
-          aq.x = clamp(aq.x + Math.cos(aq.angle) * 128 * dt, 50, WORLD_SIZE - 50);
-          aq.y = clamp(aq.y + Math.sin(aq.angle) * 128 * dt, 50, WORLD_SIZE - 50);
+          moveWithCollision(aq, Math.cos(aq.angle) * 128 * dt, Math.sin(aq.angle) * 128 * dt);
           aq.walkPhase += dt * 10.5;
           if (d < 30 && aq.atkCd <= 0) { aq.atkCd = 1.05; p.hp -= 18; sfx.hit(); showToast('-18 Antler Queen!'); }
         }
@@ -1900,8 +1931,7 @@
         for (const h of state.hunt.hunters) {
           if (h.atkCd > 0) h.atkCd -= dt;
           const ang = Math.atan2(p.y - h.y, p.x - h.x); h.angle = ang; h.walkPhase += dt * 10;
-          h.x = clamp(h.x + Math.cos(ang) * 124 * dt, 40, WORLD_SIZE - 40);
-          h.y = clamp(h.y + Math.sin(ang) * 124 * dt, 40, WORLD_SIZE - 40);
+          moveWithCollision(h, Math.cos(ang) * 124 * dt, Math.sin(ang) * 124 * dt);
           if (h.mesh) { h.mesh.position.set(wx(h.x), 0, wz(h.y)); h.mesh.rotation.y = -h.angle + Math.PI / 2; }
           if (dist(p, h) < 28 && h.atkCd <= 0) { h.atkCd = 1.05; p.hp -= 12; sfx.hit(); showToast('-12 Hunt Attack!'); }
         }
@@ -1911,8 +1941,7 @@
         if (dist(p, prey) < 240) prey.angle = Math.atan2(prey.y - p.y, prey.x - p.x);
         else if (prey.timer <= 0) { prey.timer = rand(1.2, 2.5); prey.angle = rand(0, Math.PI * 2); }
         prey.walkPhase += dt * 10.5;
-        prey.x = clamp(prey.x + Math.cos(prey.angle) * 128 * dt, 50, WORLD_SIZE - 50);
-        prey.y = clamp(prey.y + Math.sin(prey.angle) * 128 * dt, 50, WORLD_SIZE - 50);
+        moveWithCollision(prey, Math.cos(prey.angle) * 128 * dt, Math.sin(prey.angle) * 128 * dt);
         if (prey.mesh) { prey.mesh.position.set(wx(prey.x), 0, wz(prey.y)); prey.mesh.rotation.y = -prey.angle + Math.PI / 2; }
         if (state.hunt.timer <= 0) endHunt(false, `${prey.name} escaped into the pines!`);
       }
@@ -1992,7 +2021,7 @@
       if (m.gatherTimer > 0) m.gatherTimer -= dt;
       if (m.task === 'follow') {
         const tx = p.x + Math.cos(idx * 2.1) * 44, ty = p.y + Math.sin(idx * 2.1) * 44, d = Math.hypot(tx - m.x, ty - m.y);
-        if (d > 10) { m.angle = Math.atan2(ty - m.y, tx - m.x); m.x += ((tx - m.x) / d) * 128 * dt; m.y += ((ty - m.y) / d) * 128 * dt; m.walkPhase += dt * 9.5; }
+        if (d > 10) { m.angle = Math.atan2(ty - m.y, tx - m.x); moveWithCollision(m, ((tx - m.x) / d) * 128 * dt, ((ty - m.y) / d) * 128 * dt); m.walkPhase += dt * 9.5; }
       } else if (m.task === 'forage') {
         let target = null, targetKind = null, bestD = 550;
         state.bushes.forEach(b => { if (b.berries > 0) { const d = dist(m, b); if (d < bestD) { bestD = d; target = b; targetKind = 'bush'; } } });
@@ -2000,7 +2029,7 @@
         state.sticks.forEach(st => { if (st.active) { const d = dist(m, st); if (d < bestD) { bestD = d; target = st; targetKind = 'stick'; } } });
         if (target) {
           const d = dist(m, target);
-          if (d > 26) { m.angle = Math.atan2(target.y - m.y, target.x - m.x); const spd = 115 * state.char.squadBoost; m.x = clamp(m.x + Math.cos(m.angle) * spd * dt, 40, WORLD_SIZE - 40); m.y = clamp(m.y + Math.sin(m.angle) * spd * dt, 40, WORLD_SIZE - 40); m.walkPhase += dt * 9; }
+          if (d > 26) { m.angle = Math.atan2(target.y - m.y, target.x - m.x); const spd = 115 * state.char.squadBoost; moveWithCollision(m, Math.cos(m.angle) * spd * dt, Math.sin(m.angle) * spd * dt); m.walkPhase += dt * 9; }
           else if ((m.gatherTimer || 0) <= 0) {
             m.gatherTimer = Math.max(0.8, 1.8 / state.char.squadBoost);
             if (targetKind === 'bush') { target.berries--; state.inv.berries++; }
@@ -2013,7 +2042,7 @@
         for (const a of state.animals) if (a.kind === 'wolf') { const d = dist(p, a); if (d < bestD) { bestD = d; enemy = a; } }
         if (enemy) {
           const d = dist(m, enemy); m.angle = Math.atan2(enemy.y - m.y, enemy.x - m.x);
-          if (d > 28) { m.x = clamp(m.x + Math.cos(m.angle) * 135 * dt, 40, WORLD_SIZE - 40); m.y = clamp(m.y + Math.sin(m.angle) * 135 * dt, 40, WORLD_SIZE - 40); m.walkPhase += dt * 10.5; }
+          if (d > 28) { moveWithCollision(m, Math.cos(m.angle) * 135 * dt, Math.sin(m.angle) * 135 * dt); m.walkPhase += dt * 10.5; }
           else if ((m.atkCd || 0) <= 0) {
             m.atkCd = 0.9; enemy.hp -= 16;
             if (enemy.hp <= 0) { const ai = state.animals.indexOf(enemy); if (ai >= 0) { if (enemy.mesh) scene.remove(enemy.mesh); state.animals.splice(ai, 1); } state.kills++; state.inv.meat += 1; }
@@ -2021,7 +2050,7 @@
         } else {
           m.patrolAng = (m.patrolAng || idx * 2.1) + dt * 1.1;
           const tx = p.x + Math.cos(m.patrolAng) * 68, ty = p.y + Math.sin(m.patrolAng) * 68, d = Math.hypot(tx - m.x, ty - m.y);
-          if (d > 6) { m.angle = Math.atan2(ty - m.y, tx - m.x); m.x += ((tx - m.x) / d) * 110 * dt; m.y += ((ty - m.y) / d) * 110 * dt; m.walkPhase += dt * 8; }
+          if (d > 6) { m.angle = Math.atan2(ty - m.y, tx - m.x); moveWithCollision(m, ((tx - m.x) / d) * 110 * dt, ((ty - m.y) / d) * 110 * dt); m.walkPhase += dt * 8; }
         }
       }
       if (m.mesh) {
@@ -2040,12 +2069,12 @@
         if (dToP < 140) a.state = 'flee';
         if (a.state === 'flee') {
           const ang = Math.atan2(a.y - p.y, a.x - p.x); a.angle = ang; a.walkPhase += dt * 12;
-          a.x = clamp(a.x + Math.cos(ang) * 135 * dt, 40, WORLD_SIZE - 40); a.y = clamp(a.y + Math.sin(ang) * 135 * dt, 40, WORLD_SIZE - 40);
+          moveWithCollision(a, Math.cos(ang) * 135 * dt, Math.sin(ang) * 135 * dt);
           if (dToP > 260) a.state = 'wander';
         } else {
           a.timer -= dt;
           if (a.timer <= 0) { a.timer = rand(1.5, 4); const ang = rand(0, Math.PI * 2); a.angle = ang; a.vx = Math.cos(ang) * 35; a.vy = Math.sin(ang) * 35; }
-          a.walkPhase += dt * 4; a.x = clamp(a.x + a.vx * dt, 40, WORLD_SIZE - 40); a.y = clamp(a.y + a.vy * dt, 40, WORLD_SIZE - 40);
+          a.walkPhase += dt * 4; moveWithCollision(a, a.vx * dt, a.vy * dt);
         }
       } else if (a.kind === 'wolf') {
         const repelled = state.char.id === 'antler_queen' || state.structures.some(s => (s.type === 'effigy' && dist(a, s) < 150) || (s.type === 'campfire' && s.fuel > 0 && dist(a, s) < 95));
@@ -2053,7 +2082,7 @@
         if (repelled && dToP < 200) {
           a.state = 'prowl';
           const ang = Math.atan2(a.y - p.y, a.x - p.x); a.angle = ang; a.walkPhase += dt * 11;
-          a.x = clamp(a.x + Math.cos(ang) * 110 * dt, 40, WORLD_SIZE - 40); a.y = clamp(a.y + Math.sin(ang) * 110 * dt, 40, WORLD_SIZE - 40);
+          moveWithCollision(a, Math.cos(ang) * 110 * dt, Math.sin(ang) * 110 * dt);
         } else if (!repelled && dToP < aggroRange) {
           const ang = Math.atan2(p.y - a.y, p.x - a.x); a.angle = ang;
           if (a.state === 'prowl') {
@@ -2066,7 +2095,7 @@
             if (a.mesh) a.mesh.rotation.x = 0;
             a.walkPhase += dt * 12;
             const spd = isNight ? 132 : 112;
-            a.x = clamp(a.x + Math.cos(ang) * spd * dt, 40, WORLD_SIZE - 40); a.y = clamp(a.y + Math.sin(ang) * spd * dt, 40, WORLD_SIZE - 40);
+            moveWithCollision(a, Math.cos(ang) * spd * dt, Math.sin(ang) * spd * dt);
             if (dToP < 26 && a.atkCd <= 0) { a.atkCd = 1.1; const dmg = Math.round(14 * (state.char.id === 'van' ? 0.7 : 1)); p.hp -= dmg; sfx.wolf(); showToast(`-${dmg} Wolf Bite!`); }
           }
         } else {
@@ -2074,7 +2103,7 @@
           if (a.mesh) a.mesh.rotation.x = 0;
           a.timer -= dt;
           if (a.timer <= 0) { a.timer = rand(1.5, 3.5); const ang = rand(0, Math.PI * 2); a.angle = ang; a.vx = Math.cos(ang) * 45; a.vy = Math.sin(ang) * 45; }
-          a.walkPhase += dt * 5; a.x = clamp(a.x + a.vx * dt, 40, WORLD_SIZE - 40); a.y = clamp(a.y + a.vy * dt, 40, WORLD_SIZE - 40);
+          a.walkPhase += dt * 5; moveWithCollision(a, a.vx * dt, a.vy * dt);
         }
       }
       if (a.mesh) {
