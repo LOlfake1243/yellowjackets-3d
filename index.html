@@ -415,8 +415,6 @@
       this.loadWolfHowl();
       if (!this.noiseBuf) {
         this.noiseBuf = this.makeNoise(false);
-        this.windBuf = this.makeNoise(true);
-        this.startAmbience();
       }
     }
     unlockIOS() {
@@ -446,33 +444,8 @@
       this.windEnd = (len - fade) / sr;
       return buf;
     }
-    startAmbience() {
-      try {
-        const c = this.ctx;
-        const src = c.createBufferSource();
-        src.buffer = this.windBuf; src.loop = true; src.loopStart = 0; src.loopEnd = this.windEnd;
-        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 650;
-        const lfo = c.createOscillator(), lg = c.createGain();
-        lfo.frequency.value = 0.11; lg.gain.value = 250; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
-        const g = c.createGain(); g.gain.value = 0.14;
-        src.connect(f); f.connect(g); g.connect(this.master); src.start();
-        this.windGain = g;
-        const co = c.createOscillator(), am = c.createGain(), cm = c.createOscillator(), cmg = c.createGain(), cg = c.createGain();
-        co.type = 'sine'; co.frequency.value = 4300; am.gain.value = 0.5;
-        cm.type = 'square'; cm.frequency.value = 17; cmg.gain.value = 0.5;
-        cm.connect(cmg); cmg.connect(am.gain); cg.gain.value = 0;
-        co.connect(am); am.connect(cg); cg.connect(this.master); co.start(); cm.start();
-        this.cricketGain = cg;
-      } catch (_) {}
-    }
-    setAmbience(night, tension) {
-      if (!this.ctx || !this.windGain) return;
-      const t = this.ctx.currentTime;
-      if (t - this._amb < 0.3) return;
-      this._amb = t;
-      this.windGain.gain.setTargetAtTime(0.14 + night * 0.12 + tension * 0.06, t, 0.6);
-      this.cricketGain.gain.setTargetAtTime(Math.max(0, night - 0.3) * 0.02 * (1 - tension), t, 0.8);
-    }
+    startAmbience() {}
+    setAmbience() {}
     setMuted(m) {
       this.muted = m;
       if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.08);
