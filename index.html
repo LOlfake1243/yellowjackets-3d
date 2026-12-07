@@ -144,7 +144,7 @@
           <div class="h-6 w-px bg-amber-500/20"></div>
           <div class="text-right">
             <div class="text-[10px] text-amber-200/70">Symbols</div>
-            <div class="text-xs font-extrabold text-amber-400"><span id="hudSymbols">0</span>/5</div>
+            <div class="text-xs font-extrabold text-amber-400"><span id="hudSymbols">0</span>/<span id="hudSymMax">5</span></div>
           </div>
           <button id="btnViewMode" class="btn-touch px-2 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-[11px] font-extrabold text-amber-200" title="Switch 1st Person / 3rd Person">1P</button>
           <button id="btnMute" class="btn-touch w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-sm" title="Toggle Sound">🔊</button>
@@ -363,7 +363,7 @@
     { id: 'van', name: 'Van', fullName: 'Van Palmer', jersey: '1', role: 'The Resilient', color: '#991b1b', accent: '#fbbf24', hairColor: '#c2410c', skin: '#f6d5c0', scar: true, perk: '130 Max HP & 30% wolf/cold resistance', hp: 130, stamina: 105, sanity: 100, weapon: 'axe', huntBonus: 1.0, speedMult: 1.0, healBonus: 1.1, sanityDrain: 0.9, visionBonus: 0, symbolSense: false, dmgBonus: 1.0, squadBoost: 1.0 },
     { id: 'jackie', name: 'Jackie', fullName: 'Jackie Taylor', jersey: '9', role: 'The Captain', color: '#1d4ed8', accent: '#facc15', hairColor: '#f0cc69', skin: '#f5d2b8', headband: true, perk: 'Inspires squad (+50% faster foraging) & starts with Plane Axe', hp: 95, stamina: 100, sanity: 90, weapon: 'axe', huntBonus: 1.0, speedMult: 1.04, healBonus: 1.0, sanityDrain: 1.1, visionBonus: 0, symbolSense: false, dmgBonus: 1.0, squadBoost: 1.5 },
     { id: 'ben', name: 'Coach Ben', fullName: 'Coach Ben Scott', jersey: 'CB', role: 'The Coach', color: '#065f46', accent: '#f59e0b', hairColor: '#3f2e22', skin: '#eac0a2', beard: true, crutch: true, perk: '+30% Spear/Bow DMG & +25 Max Sanity; steady crutch pace', hp: 105, stamina: 95, sanity: 125, weapon: 'spear', huntBonus: 1.1, speedMult: 0.88, healBonus: 1.1, sanityDrain: 0.8, visionBonus: 20, symbolSense: false, dmgBonus: 1.3, squadBoost: 1.2 },
-    { id: 'antler_queen', name: 'Antler Queen', fullName: 'The Antler Queen', jersey: 'AQ', role: 'The Wilderness', color: '#e7e5e4', accent: '#78350f', hairColor: '#1c1917', skin: '#1c1917', antlerQueen: true, perk: 'White shroud & antlers; wolves fear you & +40% Spear DMG', hp: 120, stamina: 115, sanity: 130, weapon: 'spear', huntBonus: 1.4, speedMult: 1.06, healBonus: 1.2, sanityDrain: 0.6, visionBonus: 45, symbolSense: true, dmgBonus: 1.4, squadBoost: 1.2 }
+    { id: 'antler_queen', name: 'Antler Queen', fullName: 'The Antler Queen', jersey: 'AQ', role: 'The Wilderness', color: '#e7e5e4', accent: '#78350f', hairColor: '#1c1917', skin: '#1c1917', antlerQueen: true, perk: 'HUNT the 8 survivors before they find 10 Symbols! Wolves fear you & +40% Spear DMG', hp: 120, stamina: 115, sanity: 130, weapon: 'spear', huntBonus: 1.4, speedMult: 1.06, healBonus: 1.2, sanityDrain: 0.6, visionBonus: 45, symbolSense: true, dmgBonus: 1.4, squadBoost: 1.2 }
   ];
 
   const WEAPONS = {
@@ -1214,9 +1214,10 @@
     const nearStruct = (x, y, pad = 24) => structures.some(st => Math.hypot(st.x - x, st.y - y) < (st.radius || 35) + pad);
     const inLake = (x, y, mult = 1.12) => Math.hypot((x - lake.x) / lake.rx, (y - lake.y) / lake.ry) < mult;
 
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 6000 && trees.length < 600; i++) {
       const x = rand(125, WORLD_SIZE - 125), y = rand(125, WORLD_SIZE - 125);
       if (Math.hypot(x - cx, y - cy) < 140 || inLake(x, y, 1.15) || nearStruct(x, y, 22)) continue;
+      if (trees.some(t2 => Math.abs(t2.x - x) < 68 && Math.abs(t2.y - y) < 68 && Math.hypot(t2.x - x, t2.y - y) < 68)) continue;
       trees.push({ x, y, hp: 3, maxHp: 3, size: rand(38, 58), sway: rand(0, 6.28) });
     }
     for (let i = 0; i < 75; i++) {
@@ -1240,7 +1241,7 @@
       return { x: clamp(cx + 45, 130, WORLD_SIZE - 130), y: clamp(cy + 45, 130, WORLD_SIZE - 130) };
     };
 
-    [0.35, 1.65, 2.9, 4.15, 5.45].forEach((ang, idx) => {
+    (charObj.id === 'antler_queen' ? [0.3, 0.93, 1.56, 2.19, 2.82, 3.45, 4.08, 4.71, 5.34, 5.97] : [0.35, 1.65, 2.9, 4.15, 5.45]).forEach((ang, idx) => {
       let sx, sy;
       for (let k = 0; k < 40; k++) {
         const a = ang + rand(-0.25, 0.25), r = rand(680, 960);
@@ -1251,7 +1252,7 @@
       symbols.push({ id: 'sym_' + idx, x: sx, y: sy, found: false });
     });
 
-    CHARACTERS.filter(c => c.id !== charObj.id && !c.antlerQueen).slice(0, 4).forEach((c) => {
+    CHARACTERS.filter(c => c.id !== charObj.id && !c.antlerQueen).slice(0, charObj.id === 'antler_queen' ? 8 : 4).forEach((c) => {
       let sx, sy;
       for (let k = 0; k < 40; k++) {
         const ang = rand(0, Math.PI * 2), r = rand(230, 740);
@@ -1259,7 +1260,7 @@
         sy = clamp(cy + Math.sin(ang) * r, 130, WORLD_SIZE - 130);
         if (isSpotClear(sx, sy, 22)) break;
       }
-      squad.push({ ...c, x: sx, y: sy, angle: rand(0, Math.PI * 2), walkPhase: 0, recruited: false, task: 'follow' });
+      squad.push({ ...c, x: sx, y: sy, angle: rand(0, Math.PI * 2), walkPhase: 0, recruited: false, task: 'follow', hp: 70, maxHp: 70, dead: false });
     });
 
     const aqTemplate = CHARACTERS.find(c => c.id === 'antler_queen');
@@ -1415,7 +1416,7 @@
     const hour = Math.floor(state.timeOfDay * 24), min = Math.floor((state.timeOfDay * 24 - hour) * 60);
     const phase = hour >= 6 && hour < 12 ? 'Morning' : hour >= 12 && hour < 18 ? 'Afternoon' : hour >= 18 && hour < 21 ? 'Dusk' : 'Night';
     document.getElementById('hudTime').textContent = `${phase} • ${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-    document.getElementById('hudSymbols').textContent = state.symbolsFound;
+    document.getElementById('hudSymbols').textContent = state.symbolsFound; document.getElementById('hudSymMax').textContent = state.char.id === 'antler_queen' ? 10 : 5;
 
     document.getElementById('resWood').textContent = state.inv.wood;
     document.getElementById('resStone').textContent = state.inv.stone;
@@ -1437,6 +1438,16 @@
     }
 
     const rp = document.getElementById('radarPill');
+    if (state.char.id === 'antler_queen') {
+      let nm = null, nd = Infinity, alive = 0;
+      state.squad.forEach(m => { if (!m.dead) { alive++; const d = dist(p, m); if (d < nd) { nd = d; nm = m; } } });
+      if (nm) {
+        const ang = Math.atan2(nm.y - p.y, nm.x - p.x);
+        const arrow = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+        rp.textContent = 'Nearest: ' + nm.name + ' ' + arrow + ' ' + Math.round(nd) + 'm • ' + alive + ' left';
+      }
+      return;
+    }
     if (state.hunt && state.hunt.mode === 'hunter' && state.hunt.prey) {
       const d = dist(p, state.hunt.prey);
       const ang = Math.atan2(state.hunt.prey.y - p.y, state.hunt.prey.x - p.x);
@@ -1565,6 +1576,58 @@
   }
 
   // ==================== ACTIONS ====================
+  function killSurvivor(m) {
+    if (m.dead) return;
+    m.dead = true; state.kills++; state.inv.meat += 2; sfx.wolf();
+    if (m.mesh) state.fallingAnims.push({ mesh: m.mesh, kind: 'animal', t: 0, dur: 0.75 });
+    const left = state.squad.filter(s => !s.dead).length;
+    if (left <= 0) { endGame(true, 'Every survivor has been hunted down. The wilderness is yours.'); return; }
+    showToast(m.name + ' is down. ' + left + ' survivors left.', 2.6);
+  }
+  function aiSurvivorUpdate(m, dt) {
+    if (m.dead) return;
+    const AI_SEEK = 78, AI_FLEE = 112, FIND_R = 55, GATHER_T = 4.5, FLEE_R = 170; // tweak these to change difficulty
+    const p = state.player;
+    m.aiAtk = Math.max(0, (m.aiAtk || 0) - dt);
+    const dP = dist(m, p);
+    let moved = false;
+    if (dP < FLEE_R) {
+      m.gather = 0;
+      m.angle = Math.atan2(m.y - p.y, m.x - p.x);
+      moveWithCollision(m, Math.cos(m.angle) * AI_FLEE * dt, Math.sin(m.angle) * AI_FLEE * dt); moved = true;
+      if (dP < 30 && m.aiAtk <= 0) { m.aiAtk = 1.3; p.hp -= 5; sfx.hit(); showToast('-5 ' + m.name + ' fights back!'); }
+    } else {
+      let near = null, nd = FIND_R;
+      for (const s of state.symbols) { if (!s.found) { const d = dist(m, s); if (d < nd) { nd = d; near = s; } } }
+      if (near) {
+        m.gather = (m.gather || 0) + dt;
+        m.angle = Math.atan2(near.y - m.y, near.x - m.x);
+        if (nd > 24) { moveWithCollision(m, Math.cos(m.angle) * AI_SEEK * 0.6 * dt, Math.sin(m.angle) * AI_SEEK * 0.6 * dt); moved = true; }
+        if (m.gather >= GATHER_T) {
+          near.found = true; state.symbolsFound++; m.gather = 0;
+          if (near.mesh) near.mesh.scale.setScalar(0.4);
+          sfx.huntHorn();
+          showToast(m.name + ' found a Symbol! (' + state.symbolsFound + '/10)', 3);
+          if (state.symbolsFound >= 10) { endGame(false, 'The survivors uncovered all 10 Symbols and escaped the wilderness before you could stop them.'); return; }
+        }
+      } else {
+        m.gather = 0;
+        m.wpT = (m.wpT || 0) - dt;
+        if (!m.wp || m.wpT <= 0 || Math.hypot(m.wp.x - m.x, m.wp.y - m.y) < 40) { m.wp = { x: rand(150, WORLD_SIZE - 150), y: rand(150, WORLD_SIZE - 150) }; m.wpT = 25; }
+        m.angle = Math.atan2(m.wp.y - m.y, m.wp.x - m.x);
+        moveWithCollision(m, Math.cos(m.angle) * AI_SEEK * dt, Math.sin(m.angle) * AI_SEEK * dt); moved = true;
+      }
+    }
+    if (moved) m.walkPhase += dt * 9;
+    if (m.mesh) {
+      m.mesh.visible = true;
+      m.mesh.position.set(wx(m.x), 0, wz(m.y));
+      m.mesh.rotation.y = -m.angle + Math.PI / 2;
+      const sw = moved ? Math.sin(m.walkPhase) * 0.5 : 0;
+      if (m.mesh.userData.legL) m.mesh.userData.legL.rotation.x = sw;
+      if (m.mesh.userData.legR) m.mesh.userData.legR.rotation.x = -sw;
+    }
+  }
   function performAttack() {
     if (!state || state.paused || state.gameOver || state.rescueCutscene || state.introCutscene || state.attackCd > 0) return;
     const p = state.player, w = WEAPONS[p.weapon], dmg = Math.round(w.dmg * state.char.dmgBonus);
@@ -1600,6 +1663,11 @@
       }
     }
 
+    if (!hitSomething && state.char.id === 'antler_queen') {
+      for (const m of state.squad) {
+        if (!m.dead && dist(p, m) <= w.range + 24) { m.hp -= dmg; hitSomething = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
+      }
+    }
     if (!hitSomething && state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 3 && dist(p, state.antlerQueenNPC) <= w.range + 24) {
       const aq = state.antlerQueenNPC; aq.hp -= dmg; hitSomething = true; sfx.hit();
       if (aq.hp <= 0) { aq.banishTimer = 14; aq.visible = false; aq.hp = aq.maxHp; showToast('Antler Queen banished temporarily!', 2.6); }
@@ -1668,11 +1736,11 @@
     }
 
     for (const m of state.squad) {
-      if (!m.recruited && dist(p, m) < 65) { m.recruited = true; sfx.symbol(); showToast(`${m.name} joined your camp!`); updateHUD(); return; }
+      if (!m.recruited && state.char.id !== 'antler_queen' && dist(p, m) < 65) { m.recruited = true; sfx.symbol(); showToast(`${m.name} joined your camp!`); updateHUD(); return; }
     }
 
     for (const sym of state.symbols) {
-      if (!sym.found && dist(p, sym) < 62) {
+      if (!sym.found && state.char.id !== 'antler_queen' && dist(p, sym) < 62) {
         sym.found = true; state.symbolsFound++; p.sanity = Math.min(p.maxSanity, p.sanity + 20); sfx.symbol();
         if (state.antlerQueenNPC && state.symbolsFound >= 1 && state.symbolsFound < 5) {
           state.antlerQueenNPC.banishTimer = 0; state.antlerQueenNPC.visible = false; state.antlerQueenNPC.spottedTimer = 0;
@@ -1728,10 +1796,11 @@
     document.getElementById('mobileControls').classList.remove('hidden');
     document.getElementById('radarPill').classList.remove('hidden');
     updateHUD();
-    showToast(`Survive as ${state.char.fullName}! Drag screen to look in 3D.`, 3.5);
+    showToast(state.char.id === 'antler_queen' ? 'HUNT the survivors before they find all 10 Symbols!' : 'Survive as ' + state.char.fullName + '! Drag screen to look in 3D.', 3.5);
   }
 
   function triggerRescueCutscene(msg) {
+    if (state.char.id === 'antler_queen') { if (!state.gameOver) endGame(true, 'Winter fell over the Rockies and the survivors never found all ten Symbols. The wilderness is yours.'); return; }
     if (state.rescueCutscene) return;
     if (state.hunt) {
       if (state.hunt.hunters) state.hunt.hunters.forEach(h => { if (h.mesh) scene.remove(h.mesh); });
@@ -1750,7 +1819,7 @@
   // ==================== UPDATE & 3D SYNC ====================
   function blocked(x, y) {
     if (x < 118 || x > WORLD_SIZE - 118 || y < 118 || y > WORLD_SIZE - 118) return true;
-    for (const t of state.trees) { if (Math.abs(t.x - x) < 45 && Math.abs(t.y - y) < 45 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
+    for (const t of state.trees) { if (Math.abs(t.x - x) < 25 && Math.abs(t.y - y) < 25 && Math.hypot(t.x - x, t.y - y) < t.size * 0.1 + 6) return true; }
     for (const r of state.rocks) { if (Math.hypot(r.x - x, r.y - y) < r.size + 12) return true; }
     for (const st of state.structures) { if ((st.type === 'plane' || st.type === 'cabin' || st.type === 'shelter') && Math.hypot(st.x - x, st.y - y) < (st.radius || 36)) return true; }
     const L = state.lake;
@@ -2040,6 +2109,11 @@
         }
       }
 
+      if (!hit && state.char.id === 'antler_queen') {
+        for (const m of state.squad) {
+          if (!m.dead && dist(pr, m) < 22) { m.hp -= pr.dmg; hit = true; sfx.hit(); if (m.hp <= 0) killSurvivor(m); break; }
+        }
+      }
       if (!hit && state.antlerQueenNPC && state.antlerQueenNPC.visible && state.symbolsFound >= 3 && dist(pr, state.antlerQueenNPC) < 24) {
         const aq = state.antlerQueenNPC; aq.hp -= pr.dmg; hit = true; sfx.hit();
         if (aq.hp <= 0) { aq.banishTimer = 14; aq.visible = false; aq.hp = aq.maxHp; showToast('Antler Queen banished temporarily!', 2.6); }
@@ -2065,6 +2139,7 @@
     }
 
     state.squad.forEach((m, idx) => {
+      if (state.char.id === 'antler_queen') { aiSurvivorUpdate(m, dt); return; }
       if (!m.recruited) { if (m.mesh) { m.mesh.position.set(wx(m.x), 0, wz(m.y)); } return; }
       if (m.atkCd > 0) m.atkCd -= dt;
       if (m.gatherTimer > 0) m.gatherTimer -= dt;
@@ -2297,7 +2372,7 @@
       mctx.fillStyle = s.type === 'plane' ? '#cbd5e1' : s.type === 'cabin' ? '#a16207' : s.type === 'campfire' ? '#f97316' : '#22c55e';
       mctx.fillRect(s.x * sc - 1.5, s.y * sc - 1.5, 3, 3);
     });
-    state.squad.forEach(m => { if (m.recruited) { mctx.fillStyle = '#38bdf8'; mctx.beginPath(); mctx.arc(m.x * sc, m.y * sc, 2, 0, Math.PI * 2); mctx.fill(); } });
+    state.squad.forEach(m => { if (m.dead) return; if (m.recruited || state.char.id === 'antler_queen') { mctx.fillStyle = state.char.id === 'antler_queen' ? '#ef4444' : '#38bdf8'; mctx.beginPath(); mctx.arc(m.x * sc, m.y * sc, 2, 0, Math.PI * 2); mctx.fill(); } });
     const senseR = state.char.symbolSense ? 380 : 140;
     state.symbols.forEach(sym => { if (sym.found || dist(state.player, sym) <= senseR) { mctx.fillStyle = sym.found ? '#d4a843' : '#f43f5e'; mctx.beginPath(); mctx.arc(sym.x * sc, sym.y * sc, 2.3, 0, Math.PI * 2); mctx.fill(); } });
     mctx.save(); mctx.translate(state.player.x * sc, state.player.y * sc); mctx.rotate(state.player.angle);
@@ -2387,15 +2462,16 @@
     try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
     ['hudTop', 'mobileControls', 'radarPill', 'threatArrow', 'lowHpVignette', 'pcCrosshair'].forEach(id => document.getElementById(id).classList.add('hidden'));
     document.getElementById('aqStalkBorder').style.opacity = '0';
-    document.getElementById('endIcon').textContent = victory ? '🚁' : '💀';
+    document.getElementById('endIcon').textContent = state.char.id === 'antler_queen' ? (victory ? '🦌' : '🚁') : (victory ? '🚁' : '💀');
     const title = document.getElementById('endTitle');
-    title.textContent = victory ? 'RESCUED FROM THE WILDERNESS' : 'CLAIMED BY THE WOODS';
+    title.textContent = state.char.id === 'antler_queen' ? (victory ? 'THE WILDERNESS PREVAILS' : 'THEY ESCAPED THE WOODS') : (victory ? 'RESCUED FROM THE WILDERNESS' : 'CLAIMED BY THE WOODS');
     title.className = `text-2xl font-black ${victory ? 'text-amber-400' : 'text-rose-400'}`;
     document.getElementById('endDesc').textContent = msg;
     document.getElementById('endDays').textContent = state.day;
-    document.getElementById('endSymbols').textContent = `${state.symbolsFound}/5`;
+    document.getElementById('endSymbols').textContent = state.symbolsFound + '/' + (state.char.id === 'antler_queen' ? 10 : 5);
     document.getElementById('endKills').textContent = state.kills;
     if (victory) {
+      const ch2 = document.querySelector('#creditsCard h2'); if (ch2) ch2.textContent = state.char.id === 'antler_queen' ? 'THE WILDERNESS PREVAILS' : 'RESCUED FROM THE WOODS';
       const card = document.getElementById('creditsCard');
       card.classList.remove('credits-animate');
       void card.offsetWidth;
@@ -2453,6 +2529,8 @@
     rebuild3DWorld();
     introCabinGroup.visible = false;
     state.herbs.forEach(h => { if (!h.active && h.mesh) h.mesh.visible = false; });
+    state.squad.forEach(m => { if (m.dead && m.mesh) m.mesh.visible = false; });
+    state.symbols.forEach(sy => { if (sy.found && sy.mesh && state.char.id === 'antler_queen') sy.mesh.scale.setScalar(0.4); });
     state.sticks.forEach(st => { if (!st.active && st.mesh) st.mesh.visible = false; });
     state.bushes.forEach(b => { if (b.berries <= 0 && b.mesh) b.mesh.scale.set(0.7, 0.7, 0.7); });
     ['startScreen', 'endModal', 'creditsOverlay', 'pauseModal', 'rescueOverlay', 'introOverlay'].forEach(id => document.getElementById(id).classList.add('hidden'));
