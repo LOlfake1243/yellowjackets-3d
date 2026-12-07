@@ -748,25 +748,39 @@
     return g;
   }
 
-  let wolfGLBTemplate = null;
-  let wolfGLBLoading = false;
-  function applyWolfGLB(group) {
-    if (!wolfGLBTemplate || !group) return;
+  const GLB_CFG = {
+    wolf:     { file: 'wolf.glb',     size: 36,  yOffset: 0,   castShadow: true },
+    deer:     { file: 'deer.glb',     size: 38,  yOffset: 0,   castShadow: true },
+    pine:     { file: 'pine.glb',     size: 75,  yOffset: 0,   castShadow: true },
+    mountain: { file: 'mountain.glb', size: 220, yOffset: -10, castShadow: false },
+    knife:    { file: 'knife.glb',    size: 10,  yOffset: 3,   centerY: true, castShadow: false },
+    cabin:    { file: 'cabin.glb',    size: 92,  yOffset: 0,   castShadow: true }
+  };
+  const glbCache = {};
+  const glbLoading = {};
+  let mountainGroups = [];
+
+  function cloneGLB(key) {
+    const tpl = glbCache[key];
+    if (!tpl) return null;
+    return (THREE.SkeletonUtils && THREE.SkeletonUtils.clone)
+      ? THREE.SkeletonUtils.clone(tpl)
+      : tpl.clone(true);
+  }
+  function applyGLBToGroup(group, key, extraScale = 1) {
+    const clone = cloneGLB(key);
+    if (!clone || !group) return false;
     while (group.children.length) group.remove(group.children[0]);
-    const clone = (THREE.SkeletonUtils && THREE.SkeletonUtils.clone)
-      ? THREE.SkeletonUtils.clone(wolfGLBTemplate)
-      : wolfGLBTemplate.clone(true);
+    if (extraScale !== 1) clone.scale.multiplyScalar(extraScale);
     group.add(clone);
     group.userData.legs = null;
     group.userData.isGLB = true;
+    return true;
   }
-  function loadWolfGLB() {
-    if (wolfGLBTemplate || wolfGLBLoading) return;
-    if (typeof THREE.GLTFLoader !== 'function') {
-      if (location.protocol.startsWith('http')) showToast('GLTFLoader missing', 4);
-      return;
-    }
-    wolfGLBLoading = true;
+  function loadGLBAsset(key) {
+    const cfg = GLB_CFG[key];
+    if (!cfg || glbCache[key] || glbLoading[key] || typeof THREE.GLTFLoader !== 'function') return;
+    glbLoading[key] = true;
     try {
       const loader = new THREE.GLTFLoader();
       if (typeof THREE.DRACOLoader === 'function') {
@@ -774,27 +788,32 @@
         draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.1/');
         loader.setDRACOLoader(draco);
       }
-      loader.load('wolf.glb', gltf => {
+      loader.load(cfg.file, gltf => {
         const model = gltf.scene || (gltf.scenes && gltf.scenes[0]);
         if (!model) return;
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3(); box.getSize(size);
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 22 / maxDim;
-        model.scale.setScalar(scale);
+        model.scale.setScalar(cfg.size / maxDim);
         const scaledBox = new THREE.Box3().setFromObject(model);
         const center = new THREE.Vector3(); scaledBox.getCenter(center);
-        model.position.set(-center.x, -scaledBox.min.y, -center.z);
-        model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
-        wolfGLBTemplate = model;
-        if (state && state.animals) {
-          state.animals.forEach(a => { if (a.kind === 'wolf' && a.mesh) applyWolfGLB(a.mesh); });
+        model.position.set(-center.x, cfg.centerY ? (-center.y + cfg.yOffset) : (-scaledBox.min.y + cfg.yOffset), -center.z);
+        model.traverse(o => { if (o.isMesh) { o.castShadow = !!cfg.castShadow; o.receiveShadow = true; o.frustumCulled = false; } });
+        glbCache[key] = model;
+        if (!state) return;
+        if (key === 'wolf' || key === 'deer') {
+          state.animals.forEach(a => { if (a.kind === key && a.mesh) applyGLBToGroup(a.mesh, key, (key === 'deer' && a.stag) ? 1.15 : 1); });
+        } else if (key === 'pine') {
+          state.trees.forEach(t => { if (t.mesh) { applyGLBToGroup(t.mesh, 'pine'); t.mesh.scale.setScalar((t.size || 26) / 26); } });
+        } else if (key === 'mountain') {
+          mountainGroups.forEach(mg => { applyGLBToGroup(mg, 'mountain', mg.userData.mScale || 1); });
+        } else if (key === 'cabin') {
+          state.structures.forEach(s => { if (s.type === 'cabin' && s.mesh) applyGLBToGroup(s.mesh, 'cabin'); });
+        } else if (key === 'knife' && state.player.weapon === 'knife') {
+          updateHeldWeapon3D();
         }
-      }, undefined, err => {
-        console.warn('wolf.glb load failed:', err);
-        if (location.protocol.startsWith('http')) showToast('wolf.glb failed to load (check console)', 4);
-      });
-    } catch (e) { console.warn('wolf.glb error:', e); }
+      }, undefined, err => { console.warn(cfg.file + ' load skipped:', err); });
+    } catch (e) { console.warn(cfg.file + ' error:', e); }
   }
 
   function build3DAnimal(kind, stag = false) {
@@ -833,6 +852,7 @@
         legs.push(leg);
       });
       g.userData.legs = legs;
+      if (glbCache.deer) applyGLBToGroup(g, 'deer', stag ? 1.15 : 1); else loadGLBAsset('deer');
     } else {
       const body = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4.4, 18, 10), coatMat);
       body.rotation.x = Math.PI / 2; body.position.y = 9.5; body.castShadow = true; g.add(body);
@@ -857,7 +877,7 @@
         legs.push(leg);
       });
       g.userData.legs = legs;
-      if (wolfGLBTemplate) applyWolfGLB(g); else loadWolfGLB();
+      if (glbCache.wolf) applyGLBToGroup(g, 'wolf'); else loadGLBAsset('wolf');
     }
     return g;
   }
@@ -867,6 +887,7 @@
     const trunk = new THREE.Mesh(A.trunkGeo, A.bark); trunk.position.y = 16; trunk.castShadow = true; g.add(trunk);
     const lm = A.leaf[Math.floor(Math.random() * 3)];
     A.coneGeos.forEach((geo, i) => { const c = new THREE.Mesh(geo, lm); c.position.y = 32 + i * 16; c.rotation.y = Math.random() * 6.28; c.castShadow = true; g.add(c); });
+    if (glbCache.pine) applyGLBToGroup(g, 'pine'); else loadGLBAsset('pine');
     g.scale.setScalar(size / 26);
     return g;
   }
@@ -887,6 +908,7 @@
       roof.position.y = 58; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
       const win = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
       win.position.set(0, 24, 32.5); g.add(win);
+      if (glbCache.cabin) applyGLBToGroup(g, 'cabin'); else loadGLBAsset('cabin');
     } else if (s.type === 'campfire') {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 2.5, 6, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 2; g.add(ring);
@@ -988,15 +1010,26 @@
 
     const cliffMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+    mountainGroups = [];
     for (let b = -HALF_WORLD; b <= HALF_WORLD; b += 150) {
       [[b, -HALF_WORLD], [b, HALF_WORLD], [-HALF_WORLD, b], [HALF_WORLD, b]].forEach(([px, pz]) => {
-        const h = rand(140, 240);
-        const peak = new THREE.Mesh(new THREE.ConeGeometry(110, h, 5), cliffMat);
-        peak.position.set(px, h / 2 - 10, pz); scene.add(peak);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(42, h * 0.36, 5), snowMat);
-        cap.position.set(px, h * 0.82 - 10, pz); scene.add(cap);
+        const h = rand(140, 240), mScale = h / 190;
+        const mg = new THREE.Group();
+        mg.position.set(px, 0, pz);
+        mg.userData.mScale = mScale;
+        if (glbCache.mountain) {
+          applyGLBToGroup(mg, 'mountain', mScale);
+        } else {
+          const peak = new THREE.Mesh(new THREE.ConeGeometry(110, h, 5), cliffMat);
+          peak.position.set(0, h / 2 - 10, 0); mg.add(peak);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(42, h * 0.36, 5), snowMat);
+          cap.position.set(0, h * 0.82 - 10, 0); mg.add(cap);
+        }
+        scene.add(mg);
+        mountainGroups.push(mg);
       });
     }
+    if (!glbCache.mountain) loadGLBAsset('mountain');
 
     const lakeMesh = new THREE.Mesh(
       new THREE.CircleGeometry(1, 32),
@@ -1097,8 +1130,14 @@
       const arc = new THREE.Mesh(new THREE.TorusGeometry(6, 0.5, 6, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x92400e }));
       arc.rotation.z = -Math.PI / 2; weap.add(arc);
     } else {
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6, 4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 }));
-      blade.position.y = 4; weap.add(blade);
+      const km = cloneGLB('knife');
+      if (km) {
+        weap.add(km);
+      } else {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6, 4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 }));
+        blade.position.y = 4; weap.add(blade);
+        loadGLBAsset('knife');
+      }
     }
     weap.position.set(6, -3.5, -14); weap.rotation.x = -0.35;
     heldGroup.add(weap);
