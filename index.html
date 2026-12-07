@@ -767,6 +767,17 @@
       ? THREE.SkeletonUtils.clone(tpl)
       : tpl.clone(true);
   }
+  const glbAnims = {};
+  function playGLBAnim(group, name, speed = 1) {
+    const u = group.userData; if (!u.mixer) return;
+    const next = u.acts[name] || u.acts.walk;
+    if (u.cur !== next) {
+      if (u.cur) u.cur.fadeOut(0.2);
+      next.reset().fadeIn(0.2).play();
+      u.cur = next;
+    }
+    next.timeScale = speed;
+  }
   function applyGLBToGroup(group, key, extraScale = 1) {
     const clone = cloneGLB(key);
     if (!clone || !group) return false;
@@ -775,6 +786,19 @@
     group.add(clone);
     group.userData.legs = null;
     group.userData.isGLB = true;
+    group.userData.mixer = null;
+    const clips = glbAnims[key];
+    if (clips && clips.length) {
+      const find = re => clips.find(c => re.test(c.name));
+      const walk = find(/walk/i) || find(/run|gallop|trot/i) || clips[0];
+      const run = find(/gallop|run|sprint/i) || walk;
+      const idle = find(/idle|stand/i);
+      const mixer = new THREE.AnimationMixer(clone);
+      const acts = { walk: mixer.clipAction(walk), run: mixer.clipAction(run) };
+      if (idle) acts.idle = mixer.clipAction(idle);
+      group.userData.mixer = mixer; group.userData.acts = acts; group.userData.cur = null;
+      playGLBAnim(group, 'walk', 1);
+    }
     return true;
   }
   function loadGLBAsset(key) {
@@ -798,7 +822,9 @@
         const scaledBox = new THREE.Box3().setFromObject(model);
         const center = new THREE.Vector3(); scaledBox.getCenter(center);
         model.position.set(-center.x, cfg.centerY ? (-center.y + cfg.yOffset) : (-scaledBox.min.y + cfg.yOffset), -center.z);
-        model.traverse(o => { if (o.isMesh) { o.castShadow = !!cfg.castShadow; o.receiveShadow = true; o.frustumCulled = false; } });
+        model.traverse(o => { if (o.isMesh) { o.castShadow = !!cfg.castShadow; o.receiveShadow = true; o.frustumCulled = !(key === 'wolf' || key === 'deer' || key === 'knife'); } });
+        glbAnims[key] = gltf.animations || [];
+        console.log(key, 'animations:', glbAnims[key].map(c => c.name));
         glbCache[key] = model;
         if (!state) return;
         if (key === 'wolf' || key === 'deer') {
@@ -903,9 +929,9 @@
       wing.position.set(0, 14, 0); wing.rotation.y = 0.25; wing.castShadow = true; g.add(wing);
     } else if (s.type === 'cabin') {
       const fb = new THREE.Group(); fb.scale.setScalar(2.4); g.add(fb);
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(76, 44, 64), new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughnes: 0.9}));
-      walls.position.y = 22; walls.castShadow = true; walls.recieveShadow = true; fb.add(walls);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(58, 30, 4), new THREE.MeshStandardMaterial({ color: 0x2e1b0f, roughness: 0.9}));
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(76, 44, 64), new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.9 }));
+      walls.position.y = 22; walls.castShadow = true; walls.receiveShadow = true; fb.add(walls);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(58, 30, 4), new THREE.MeshStandardMaterial({ color: 0x2e1b0f, roughness: 0.9 }));
       roof.position.y = 58; roof.rotation.y = Math.PI / 4; roof.castShadow = true; fb.add(roof);
       const win = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
       win.position.set(0, 24, 32.5); fb.add(win);
@@ -1702,7 +1728,7 @@
   // ==================== UPDATE & 3D SYNC ====================
   function blocked(x, y) {
     if (x < 118 || x > WORLD_SIZE - 118 || y < 118 || y > WORLD_SIZE - 118) return true;
-    for (const t of state.trees) { if (Math.abs(t.x - x) < 30 && Math.abs(t.y - y) < 45 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
+    for (const t of state.trees) { if (Math.abs(t.x - x) < 45 && Math.abs(t.y - y) < 45 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
     for (const r of state.rocks) { if (Math.hypot(r.x - x, r.y - y) < r.size + 12) return true; }
     for (const st of state.structures) { if ((st.type === 'plane' || st.type === 'cabin' || st.type === 'shelter') && Math.hypot(st.x - x, st.y - y) < (st.radius || 36)) return true; }
     const L = state.lake;
@@ -1862,7 +1888,7 @@
           s.mesh.userData.flame.visible = false; s.mesh.userData.light.intensity = 0;
         }
       }
-      if ((s.type === 'shelter' || s.type === 'cabin') && dist(p, s) < 80) nearWarmth = true;
+      if ((s.type === 'shelter' || s.type === 'cabin') && dist(p, s) < (s.radius || 40) + 45) nearWarmth = true;
     });
 
     p.hunger = Math.max(0, p.hunger - dt * 0.4 * DF().drain);
@@ -2111,6 +2137,15 @@
         a.mesh.position.set(wx(a.x), 0, wz(a.y));
         a.mesh.rotation.y = -a.angle + Math.PI / 2;
         if (a.mesh.userData.legs) a.mesh.userData.legs.forEach((leg, li) => { leg.rotation.x = Math.sin(a.walkPhase + li * 1.5) * 0.45; });
+        else if (a.mesh.userData.mixer) {
+          const spd = Math.hypot(a.x - (a.lx ?? a.x), a.y - (a.ly ?? a.y)) / Math.max(dt, 0.001);
+          a.lx = a.x; a.ly = a.y;
+          const acts = a.mesh.userData.acts;
+          if (spd < 4) playGLBAnim(a.mesh, acts.idle ? 'idle' : 'walk', acts.idle ? 1 : 0);
+          else if (spd > 85) playGLBAnim(a.mesh, 'run', clamp(spd / 120, 0.8, 1.8));
+          else playGLBAnim(a.mesh, 'walk', clamp(spd / 45, 0.6, 1.6));
+          a.mesh.userData.mixer.update(dt);
+        }
         else if (a.mesh.userData.isGLB) a.mesh.position.y = Math.abs(Math.sin(a.walkPhase)) * 1.2;
       }
     }
