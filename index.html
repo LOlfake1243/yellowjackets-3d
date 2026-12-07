@@ -2426,10 +2426,20 @@
   }
   const SAVE_KEY = 'yj3d_save_v1';
   function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (_) { return false; } }
+  function cleanForSave(o) {
+    if (Array.isArray(o)) return o.map(cleanForSave);
+    if (o && typeof o === 'object') {
+      if (o.isObject3D || o.isMaterial || o.isBufferGeometry || o.isTexture || o.isAnimationMixer) return undefined;
+      const r = {};
+      for (const k in o) { if (k === 'mesh' || k === 'mixer' || k === 'acts' || k === 'cur') continue; r[k] = cleanForSave(o[k]); }
+      return r;
+    }
+    return o;
+  }
   function saveGame(silent) {
     if (!state || state.gameOver || state.introCutscene || state.rescueCutscene) return;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, hunt: null, projectiles: [], fallingAnims: [], diff: diffId }, (k, v) => (k === 'mesh' ? undefined : v)));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(cleanForSave({ ...state, hunt: null, projectiles: [], fallingAnims: [], diff: diffId })));
       if (!silent) showToast('Game saved');
     } catch (_) { if (!silent) showToast('Saving not available in this browser'); }
   }
