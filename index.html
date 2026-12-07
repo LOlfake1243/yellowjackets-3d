@@ -754,7 +754,7 @@
     pine:     { file: 'pine.glb',     size: 135, yOffset: 0,   castShadow: true },
     mountain: { file: 'mountain.glb', size: 420, yOffset: -18, castShadow: false },
     knife:    { file: 'knife.glb',    size: 10,  yOffset: 3,   centerY: true, castShadow: false },
-    cabin:    { file: 'cabin.glb',    size: 92,  yOffset: 0,   castShadow: true }
+    cabin:    { file: 'cabin.glb',    size: 190,  yOffset: 0,   castShadow: true }
   };
   const glbCache = {};
   const glbLoading = {};
@@ -902,12 +902,13 @@
       const wing = new THREE.Mesh(new THREE.BoxGeometry(24, 3, 96), new THREE.MeshStandardMaterial({ color: 0x64748b }));
       wing.position.set(0, 14, 0); wing.rotation.y = 0.25; wing.castShadow = true; g.add(wing);
     } else if (s.type === 'cabin') {
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(76, 44, 64), new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.9 }));
-      walls.position.y = 22; walls.castShadow = true; walls.receiveShadow = true; g.add(walls);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(58, 30, 4), new THREE.MeshStandardMaterial({ color: 0x2e1b0f, roughness: 0.9 }));
-      roof.position.y = 58; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+      const fb = new THREE.Group(); fb.scale.setScalar(2.4); g.add(fb);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(76, 44, 64), new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughnes: 0.9}));
+      walls.position.y = 22; walls.castShadow = true; walls.recieveShadow = true; fb.add(walls);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(58, 30, 4), new THREE.MeshStandardMaterial({ color: 0x2e1b0f, roughness: 0.9}));
+      roof.position.y = 58; roof.rotation.y = Math.PI / 4; roof.castShadow = true; fb.add(roof);
       const win = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-      win.position.set(0, 24, 32.5); g.add(win);
+      win.position.set(0, 24, 32.5); fb.add(win);
       if (glbCache.cabin) applyGLBToGroup(g, 'cabin'); else loadGLBAsset('cabin');
     } else if (s.type === 'campfire') {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 2.5, 6, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
@@ -1157,7 +1158,7 @@
     const trees = [], rocks = [], bushes = [], herbs = [], sticks = [], animals = [], symbols = [], structures = [], squad = [];
 
     structures.push({ id: 'plane', type: 'plane', x: cx - 70, y: cy - 30, radius: 56, looted: false });
-    structures.push({ id: 'cabin', type: 'cabin', x: cx + 480, y: cy - 520, radius: 52 });
+    structures.push({ id: 'cabin', type: 'cabin', x: cx + 480, y: cy - 520, radius: 100 });
     structures.push({ id: 'start_fire', type: 'campfire', x: cx + 45, y: cy + 35, radius: 22, fuel: 100 });
 
     const lake = { x: cx - 480, y: cy + 430, rx: 190, ry: 130 };
@@ -1165,10 +1166,10 @@
     const nearStruct = (x, y, pad = 24) => structures.some(st => Math.hypot(st.x - x, st.y - y) < (st.radius || 35) + pad);
     const inLake = (x, y, mult = 1.12) => Math.hypot((x - lake.x) / lake.rx, (y - lake.y) / lake.ry) < mult;
 
-    for (let i = 0; i < 780; i++) {
+    for (let i = 0; i < 1300; i++) {
       const x = rand(125, WORLD_SIZE - 125), y = rand(125, WORLD_SIZE - 125);
       if (Math.hypot(x - cx, y - cy) < 140 || inLake(x, y, 1.15) || nearStruct(x, y, 22)) continue;
-      trees.push({ x, y, hp: 3, maxHp: 3, size: rand(24, 38), sway: rand(0, 6.28) });
+      trees.push({ x, y, hp: 3, maxHp: 3, size: rand(38, 58), sway: rand(0, 6.28) });
     }
     for (let i = 0; i < 75; i++) {
       const x = rand(125, WORLD_SIZE - 125), y = rand(125, WORLD_SIZE - 125);
@@ -1701,7 +1702,7 @@
   // ==================== UPDATE & 3D SYNC ====================
   function blocked(x, y) {
     if (x < 118 || x > WORLD_SIZE - 118 || y < 118 || y > WORLD_SIZE - 118) return true;
-    for (const t of state.trees) { if (Math.abs(t.x - x) < 30 && Math.abs(t.y - y) < 30 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
+    for (const t of state.trees) { if (Math.abs(t.x - x) < 30 && Math.abs(t.y - y) < 45 && Math.hypot(t.x - x, t.y - y) < t.size * 0.3 + 12) return true; }
     for (const r of state.rocks) { if (Math.hypot(r.x - x, r.y - y) < r.size + 12) return true; }
     for (const st of state.structures) { if ((st.type === 'plane' || st.type === 'cabin' || st.type === 'shelter') && Math.hypot(st.x - x, st.y - y) < (st.radius || 36)) return true; }
     const L = state.lake;
